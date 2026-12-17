@@ -5,6 +5,7 @@ import '../audio/sound_settings.dart';
 import '../models/companion.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
+import 'alert_check.dart';
 import 'ui.dart';
 
 /// Bottom sheet: beeps on/off and which narrator (or none).
@@ -71,6 +72,7 @@ class SoundSheet extends StatelessWidget {
                 ),
             ],
             const SizedBox(height: 14),
+            const AlertCheck(),
           ],
           Text('Dźwięki', style: ts(size: full ? 17 : 20, weight: 600)),
           const SizedBox(height: 4),

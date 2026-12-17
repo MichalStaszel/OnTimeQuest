@@ -102,6 +102,15 @@ class LocalStore {
 
   /// Buttons pressed on notifications, saved by the background handler.
   /// Returns and clears them.
+  /// Re-reads values written by another isolate (notification buttons).
+  Future<void> reload() => _prefs.reload();
+
+  /// Queued buttons, oldest first, without removing them.
+  List<QueuedAction> peekQueuedActions() => [
+    for (final r in _prefs.getStringList(kQueuedActions) ?? const <String>[])
+      QueuedAction.fromJson(jsonDecode(r) as Map<String, dynamic>),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
   Future<List<QueuedAction>> takeQueuedActions() async {
     await _prefs.reload();
     final raw = _prefs.getStringList(kQueuedActions);

@@ -47,11 +47,38 @@ void main() {
     expect(p.map((e) => e.at), [
       t0.add(const Duration(minutes: 8)),
       t0.add(const Duration(minutes: 10)),
+      t0.add(const Duration(minutes: 13)),
     ]);
     expect(p.first.title, 'Za 2 min koniec: Prysznic');
-    expect(p.last.body, contains('Dojazd'));
-    expect(promptsFor(s, t0.add(const Duration(minutes: 9))).length, 1);
-    expect(promptsFor(s, t0, warn: false).length, 1);
+    expect(p[1].body, contains('Dojazd'));
+    expect(p.last.title, 'Nadal: Prysznic?');
+    expect(promptsFor(s, t0.add(const Duration(minutes: 9))).length, 2);
+    expect(promptsFor(s, t0.add(const Duration(minutes: 11))).length, 1);
+    expect(promptsFor(s, t0, warn: false).length, 2);
+  });
+
+  test('background projection: queued Gotowe / +5 move the timing', () {
+    final s = session(t0);
+    final t1 = t0.add(const Duration(minutes: 7));
+    final plus = projectActions(s, [QueuedAction('plus5', 'm#0', t1)]);
+    expect(plus.index, 0);
+    expect(plus.stepEndsAt, t0.add(const Duration(minutes: 15)));
+
+    final done = projectActions(s, [
+      QueuedAction('plus5', 'm#0', t1),
+      QueuedAction('done', 'm#0', t1),
+      // Stale button of the first block: ignored.
+      QueuedAction('done', 'm#0', t1.add(const Duration(minutes: 1))),
+    ]);
+    expect(done.index, 1);
+    expect(done.stepStartedAt, t1);
+    expect(done.extraMinutes, 0);
+    expect(done.stepEndsAt, t1.add(const Duration(minutes: 20)));
+    expect(promptsFor(done, t1).first.title, 'Za 2 min koniec: Dojazd');
+
+    final all = projectActions(done, [QueuedAction('done', 'm#1', t1)]);
+    expect(all.finished, isTrue);
+    expect(promptsFor(all, t1), isEmpty);
   });
 
   testWidgets('Gotowe / +5 from a notification; stale ones are ignored', (

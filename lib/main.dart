@@ -13,9 +13,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await LocalStore.open();
   final app = AppState(store, sound: DeviceSoundPlayer());
+  // Ongoing notification with progress, block-end alarms, Gotowe / +5.
+  final notifications = SessionNotifications(app, store);
   runApp(
-    ChangeNotifierProvider.value(value: app, child: const OnTimeQuestApp()),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: app),
+        Provider<SessionNotifications?>.value(value: notifications),
+      ],
+      child: const OnTimeQuestApp(),
+    ),
   );
-  // Ongoing notification with progress, reminders, Gotowe / +5.
-  unawaited(SessionNotifications(app, store).start());
+  unawaited(notifications.start());
 }
