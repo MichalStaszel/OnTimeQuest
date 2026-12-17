@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -6,125 +7,119 @@ import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/local_store.dart';
+import '../models/block.dart';
 import '../models/run_session.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import 'mission_notice.dart';
 
 const _ongoingId = 1;
+const _testId = 20;
 const _actionDone = 'done';
 const _actionPlus5 = 'plus5';
+const _icon = '@mipmap/ic_launcher';
 
-/// Buttons pressed while the app's Dart code is not running get queued;
-/// the app applies them when it is back (see [SessionNotifications]).
+/// Channel settings can't be changed after Android creates a channel, so a
+/// new id gives everyone the alarm sound; the old channel is deleted.
+const _alertChannelId = 'block_alerts_v2';
+const _oldAlertChannelIds = ['mission_prompts'];
+
+final _alertChannel = AndroidNotificationChannel(
+  _alertChannelId,
+  'Koniec etapu',
+  description:
+      'Alarm z dźwiękiem 2 min przed końcem etapu, na końcu i chwilę po, '
+      'także przy zgaszonym ekranie.',
+  importance: Importance.max,
+  playSound: true,
+  sound: const RawResourceAndroidNotificationSound('block_end'),
+  // Alarm stream: plays even when the ringer/notification volume is low.
+  audioAttributesUsage: AudioAttributesUsage.alarm,
+  enableVibration: true,
+  vibrationPattern: Int64List.fromList([0, 400, 200, 400, 200, 700]),
+);
+
+/// Gotowe / +5 pressed while the app's own code is not listening (screen
+/// off, app in the background or closed). Runs in a separate isolate.
+///
+/// The press is queued for the app, and the next block's alarms are armed
+/// right here, so the following block also rings without opening the app.
 @pragma('vm:entry-point')
 Future<void> onNotificationActionInBackground(NotificationResponse r) async {
   final id = r.actionId;
   if (id != _actionDone && id != _actionPlus5) return;
   WidgetsFlutterBinding.ensureInitialized();
+  // Plugins (shared_preferences, notifications) are not registered in a
+  // background isolate by default.
+  DartPluginRegistrant.ensureInitialized();
   await LocalStore.queueAction(
     QueuedAction(id!, r.payload ?? '', DateTime.now()),
   );
-}
-
-/// Android notifications for a running mission:
-///
-/// * an ongoing notification with the block name, a countdown, a progress
-///   bar and Gotowe / +5 buttons, kept up to date while the app is in the
-///   background (a foreground service keeps the app alive for that);
-/// * heads-up reminders 2 minutes before a block ends and when it ends,
-///   scheduled as alarms so they fire even if the app was closed. They are
-///   only armed while the app is in the background; in the app the
-///   countdown screen plays its own sounds.
-class SessionNotifications with WidgetsBindingObserver {
-  SessionNotifications(this.app, this.store);
-
-  final AppState app;
-  final LocalStore store;
-  final _plugin = FlutterLocalNotificationsPlugin();
-  AndroidFlutterLocalNotificationsPlugin? _android;
-  Timer? _timer;
-  bool _inBackground = false;
-  bool _running = false;
-  bool _askedPermission = false;
-  bool _serviceStarted = false;
-  String _scheduledFor = '';
-
-  Future<void> start() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
-    _android = _plugin
+  try {
+    final store = await LocalStore.open();
+    await store.reload();
+    final saved = store.loadSession();
+    if (saved == null || saved.finished) return;
+    final s = projectActions(saved, store.peekQueuedActions());
+    final plugin = FlutterLocalNotificationsPlugin();
+    final android = plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      ),
-      onDidReceiveNotificationResponse: _onResponse,
-      onDidReceiveBackgroundNotificationResponse:
-          onNotificationActionInBackground,
+    final now = DateTime.now();
+    await armBlockAlerts(
+      plugin,
+      s,
+      now,
+      warn: warnFor(store.loadBlocks(), s),
+      exact: await android?.canScheduleExactNotifications() ?? false,
     );
-    WidgetsBinding.instance.addObserver(this);
-    app.addListener(_sync);
-    await _drainQueue();
-    _sync();
-  }
-
-  void _onResponse(NotificationResponse r) {
-    final id = r.actionId;
-    if (id == _actionDone || id == _actionPlus5) {
-      app.applyNotificationAction(
-        QueuedAction(id!, r.payload ?? '', DateTime.now()),
+    if (!s.finished) {
+      final n = missionNotice(s, now);
+      await plugin.show(
+        id: _ongoingId,
+        title: n.title,
+        body: n.body,
+        notificationDetails: NotificationDetails(android: ongoingDetails(n)),
+        payload: n.payload,
       );
     }
+  } catch (e, st) {
+    debugPrint('Background notification action failed: $e\n$st');
   }
+}
 
-  Future<void> _drainQueue() async {
-    for (final a in await store.takeQueuedActions()) {
-      app.applyNotificationAction(a);
-    }
+/// Whether the current block wants the "2 min left" alert.
+bool warnFor(List<Block>? blocks, RunSession s) {
+  if (s.finished) return false;
+  final id = s.current.blockId;
+  if (id == null) return true;
+  for (final b in blocks ?? const <Block>[]) {
+    if (b.id == id) return b.warnBeforeEnd;
   }
+  return true;
+}
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _inBackground = state != AppLifecycleState.resumed;
-    _scheduledFor = '';
-    if (!_inBackground) unawaited(_drainQueue());
-    _sync();
-  }
+List<AndroidNotificationAction> _actions(bool plusFive) => [
+  const AndroidNotificationAction(
+    _actionDone,
+    'Gotowe',
+    cancelNotification: false,
+  ),
+  if (plusFive)
+    const AndroidNotificationAction(
+      _actionPlus5,
+      '+5 min',
+      cancelNotification: false,
+    ),
+];
 
-  /// Called on every state change and every few seconds while a mission
-  /// runs.
-  void _sync() {
-    final s = app.session;
-    if (s == null || s.finished) {
-      if (_running) unawaited(_stop());
-      return;
-    }
-    if (!_running) {
-      _running = true;
-      unawaited(_askPermissionOnce());
-      _timer = Timer.periodic(const Duration(seconds: 10), (_) async {
-        await _drainQueue();
-        _sync();
-      });
-    }
-    unawaited(_showOngoing(s));
-    unawaited(_schedulePrompts(s));
-  }
-
-  Future<void> _askPermissionOnce() async {
-    if (_askedPermission) return;
-    _askedPermission = true;
-    await _android?.requestNotificationsPermission();
-  }
-
-  Future<void> _showOngoing(RunSession s) async {
-    final n = missionNotice(s, app.now());
-    final details = AndroidNotificationDetails(
+AndroidNotificationDetails ongoingDetails(MissionNotice n) =>
+    AndroidNotificationDetails(
       'mission_progress',
       'Misja w toku',
       channelDescription: 'Pasek postępu i licznik bieżącego etapu.',
+      icon: _icon,
       importance: Importance.low,
       priority: Priority.low,
       ongoing: true,
@@ -145,6 +140,264 @@ class SessionNotifications with WidgetsBindingObserver {
       styleInformation: BigTextStyleInformation(n.body),
       actions: _actions(n.allowPlusFive),
     );
+
+AndroidNotificationDetails _alertDetails({
+  required bool plusFive,
+  bool buttons = true,
+}) => AndroidNotificationDetails(
+  _alertChannel.id,
+  _alertChannel.name,
+  channelDescription: _alertChannel.description,
+  icon: _icon,
+  importance: Importance.max,
+  priority: Priority.max,
+  playSound: true,
+  sound: _alertChannel.sound,
+  audioAttributesUsage: AudioAttributesUsage.alarm,
+  enableVibration: true,
+  vibrationPattern: _alertChannel.vibrationPattern,
+  category: AndroidNotificationCategory.alarm,
+  visibility: NotificationVisibility.public,
+  color: Palette.gold,
+  timeoutAfter: 10 * 60 * 1000,
+  actions: buttons ? _actions(plusFive) : null,
+);
+
+/// Cancels the old block alerts and schedules the ones of [s]'s current
+/// block as system alarms. They ring even if the app is closed or the
+/// phone sleeps. Usable from the app and from the background isolate.
+Future<void> armBlockAlerts(
+  FlutterLocalNotificationsPlugin plugin,
+  RunSession s,
+  DateTime now, {
+  required bool warn,
+  required bool exact,
+}) async {
+  for (final id in promptIds) {
+    await plugin.cancel(id: id);
+  }
+  if (s.finished) return;
+  for (final p in promptsFor(s, now, warn: warn)) {
+    await plugin.zonedSchedule(
+      id: p.id,
+      title: p.title,
+      body: p.body,
+      payload: stepPayload(s),
+      scheduledDate: tz.TZDateTime.from(p.at.toUtc(), tz.UTC),
+      // alarmClock: the most reliable kind, Doze and battery savers let it
+      // through on time. Needs the exact alarm permission.
+      androidScheduleMode: exact
+          ? AndroidScheduleMode.alarmClock
+          : AndroidScheduleMode.inexactAllowWhileIdle,
+      notificationDetails: NotificationDetails(
+        android: _alertDetails(plusFive: s.current.allowPlusFive),
+      ),
+    );
+  }
+}
+
+/// What may stop alerts from reaching the user, for the settings screen.
+class AlertStatus {
+  const AlertStatus({
+    required this.supported,
+    required this.notifications,
+    required this.exactAlarms,
+    this.lastError,
+  });
+
+  final bool supported;
+  final bool notifications;
+  final bool exactAlarms;
+  final String? lastError;
+
+  bool get ok => !supported || (notifications && exactAlarms);
+}
+
+/// Android notifications for a running mission:
+///
+/// * an ongoing notification with the block name, a countdown, a progress
+///   bar and Gotowe / +5 buttons (a foreground service keeps it alive);
+/// * alarms with sound 2 minutes before a block ends, when it ends and 3
+///   minutes later. They are scheduled in the system as soon as a block
+///   starts, so they ring with the screen off or the app closed, and
+///   rescheduled whenever the block or its length changes.
+class SessionNotifications with WidgetsBindingObserver {
+  SessionNotifications(this.app, this.store);
+
+  final AppState app;
+  final LocalStore store;
+  final _plugin = FlutterLocalNotificationsPlugin();
+  AndroidFlutterLocalNotificationsPlugin? _android;
+  Timer? _timer;
+  bool _running = false;
+  bool _askedPermission = false;
+  bool _serviceStarted = false;
+  String _scheduledFor = '';
+  String? _lastError;
+
+  /// Alarm (re)scheduling runs one at a time, in order.
+  Future<void> _chain = Future.value();
+
+  bool get _supported => defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> start() async {
+    if (!_supported) return;
+    _android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    await _plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings(_icon),
+      ),
+      onDidReceiveNotificationResponse: _onResponse,
+      onDidReceiveBackgroundNotificationResponse:
+          onNotificationActionInBackground,
+    );
+    await _guard('channel', () async {
+      for (final old in _oldAlertChannelIds) {
+        await _android?.deleteNotificationChannel(channelId: old);
+      }
+      await _android?.createNotificationChannel(_alertChannel);
+    });
+    WidgetsBinding.instance.addObserver(this);
+    app.addListener(_sync);
+    await _drainQueue();
+    _sync();
+  }
+
+  Future<void> _guard(String what, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e, st) {
+      _lastError = '$what: $e';
+      debugPrint('SessionNotifications $what failed: $e\n$st');
+    }
+  }
+
+  void _onResponse(NotificationResponse r) {
+    final id = r.actionId;
+    if (id == _actionDone || id == _actionPlus5) {
+      app.applyNotificationAction(
+        QueuedAction(id!, r.payload ?? '', DateTime.now()),
+      );
+    }
+  }
+
+  Future<void> _drainQueue() async {
+    for (final a in await store.takeQueuedActions()) {
+      app.applyNotificationAction(a);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_drainQueue().then((_) => _sync()));
+    }
+  }
+
+  /// Called on every state change and every few seconds while a mission
+  /// runs.
+  void _sync() {
+    final s = app.session;
+    if (s == null || s.finished) {
+      if (_running) unawaited(_stop());
+      return;
+    }
+    if (!_running) {
+      _running = true;
+      unawaited(_askPermissionsOnce());
+      _timer = Timer.periodic(const Duration(seconds: 10), (_) async {
+        await _drainQueue();
+        _sync();
+      });
+    }
+    unawaited(_guard('ongoing', () => _showOngoing(s)));
+    _schedule(s);
+  }
+
+  void _schedule(RunSession s) {
+    final key = '${stepPayload(s)}:${s.allowedMinutes}:${s.stepStartedAt}';
+    if (key == _scheduledFor) return;
+    _scheduledFor = key;
+    _chain = _chain.then(
+      (_) => _guard('alarms', () async {
+        await armBlockAlerts(
+          _plugin,
+          s,
+          app.now(),
+          warn: warnFor(app.blocks, s),
+          exact: await _android?.canScheduleExactNotifications() ?? false,
+        );
+      }),
+    );
+  }
+
+  Future<void> _askPermissionsOnce() async {
+    if (_askedPermission) return;
+    _askedPermission = true;
+    await requestPermissions();
+  }
+
+  /// Asks for what the alerts need: posting notifications and exact
+  /// alarms (the latter opens a system screen, only if not granted).
+  Future<void> requestPermissions() async {
+    if (!_supported) return;
+    await _guard('permissions', () async {
+      final granted = await _android?.requestNotificationsPermission();
+      if (granted == false) await _android?.openAppNotificationSettings();
+      if (await _android?.canScheduleExactNotifications() == false) {
+        await _android?.requestExactAlarmsPermission();
+      }
+    });
+    // Alarms may have been scheduled inexact before the grant.
+    _scheduledFor = '';
+    final s = app.session;
+    if (s != null && !s.finished) _schedule(s);
+  }
+
+  Future<AlertStatus> status() async {
+    if (!_supported) {
+      return const AlertStatus(
+        supported: false,
+        notifications: true,
+        exactAlarms: true,
+      );
+    }
+    return AlertStatus(
+      supported: true,
+      notifications: await _android?.areNotificationsEnabled() ?? false,
+      exactAlarms: await _android?.canScheduleExactNotifications() ?? false,
+      lastError: _lastError,
+    );
+  }
+
+  /// A test alert in [after], scheduled exactly like a block's end, so it
+  /// can be checked with the screen off.
+  Future<void> testAlert({Duration after = const Duration(seconds: 15)}) =>
+      _guard('test', () async {
+        final exact = await _android?.canScheduleExactNotifications() ?? false;
+        await _plugin.zonedSchedule(
+          id: _testId,
+          title: 'Test alarmu: działa!',
+          body: 'Tak zadzwoni koniec etapu przy zgaszonym ekranie.',
+          scheduledDate: tz.TZDateTime.from(
+            DateTime.now().add(after).toUtc(),
+            tz.UTC,
+          ),
+          androidScheduleMode: exact
+              ? AndroidScheduleMode.alarmClock
+              : AndroidScheduleMode.inexactAllowWhileIdle,
+          notificationDetails: NotificationDetails(
+            android: _alertDetails(plusFive: false, buttons: false),
+          ),
+        );
+      });
+
+  Future<void> _showOngoing(RunSession s) async {
+    final n = missionNotice(s, app.now());
+    final details = ongoingDetails(n);
     if (_serviceStarted) {
       // Same id: updates the service's notification in place.
       await _plugin.show(
@@ -170,9 +423,10 @@ class SessionNotifications with WidgetsBindingObserver {
           AndroidServiceForegroundType.foregroundServiceTypeSpecialUse,
         },
       );
-    } catch (_) {
-      // Without the service (e.g. not allowed right now) a plain ongoing
-      // notification still shows the progress.
+    } catch (e) {
+      debugPrint('Foreground service not started: $e');
+      // Without the service a plain ongoing notification still shows the
+      // progress; the alarms don't depend on it.
       await _plugin.show(
         id: _ongoingId,
         title: n.title,
@@ -183,69 +437,22 @@ class SessionNotifications with WidgetsBindingObserver {
     }
   }
 
-  List<AndroidNotificationAction> _actions(bool plusFive) => [
-    const AndroidNotificationAction(
-      _actionDone,
-      'Gotowe',
-      cancelNotification: false,
-    ),
-    if (plusFive)
-      const AndroidNotificationAction(
-        _actionPlus5,
-        '+5 min',
-        cancelNotification: false,
-      ),
-  ];
-
-  Future<void> _schedulePrompts(RunSession s) async {
-    // Re-plan only when the block, its length or foreground/background
-    // changes, not on every tick.
-    final key = '${stepPayload(s)}:${s.allowedMinutes}:$_inBackground';
-    if (key == _scheduledFor) return;
-    _scheduledFor = key;
-    await _plugin.cancel(id: promptWarnId);
-    await _plugin.cancel(id: promptUpId);
-    if (!_inBackground) return;
-
-    final id = s.current.blockId;
-    final warn = id == null || (app.blockById(id)?.warnBeforeEnd ?? true);
-    final exact = await _android?.canScheduleExactNotifications() ?? false;
-    for (final p in promptsFor(s, app.now(), warn: warn)) {
-      await _plugin.zonedSchedule(
-        id: p.id,
-        title: p.title,
-        body: p.body,
-        payload: stepPayload(s),
-        scheduledDate: tz.TZDateTime.from(p.at.toUtc(), tz.UTC),
-        androidScheduleMode: exact
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            'mission_prompts',
-            'Przypomnienia o etapach',
-            channelDescription: '2 minuty przed końcem etapu i gdy czas minie.',
-            importance: Importance.high,
-            priority: Priority.high,
-            category: AndroidNotificationCategory.reminder,
-            color: Palette.gold,
-            timeoutAfter: 10 * 60 * 1000,
-            actions: _actions(s.current.allowPlusFive),
-          ),
-        ),
-      );
-    }
-  }
-
   Future<void> _stop() async {
     _running = false;
     _scheduledFor = '';
     _timer?.cancel();
     _timer = null;
-    await _plugin.cancel(id: promptWarnId);
-    await _plugin.cancel(id: promptUpId);
+    _chain = _chain.then(
+      (_) => _guard('stop', () async {
+        for (final id in promptIds) {
+          await _plugin.cancel(id: id);
+        }
+      }),
+    );
     _serviceStarted = false;
-    await _android?.stopForegroundService();
-    await _plugin.cancel(id: _ongoingId);
+    await _guard('stop', () async {
+      await _android?.stopForegroundService();
+      await _plugin.cancel(id: _ongoingId);
+    });
   }
 }
