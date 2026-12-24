@@ -29,6 +29,8 @@ class LocalStore {
   static const _kSteps = 'history.steps.v1';
   static const _kArrivals = 'history.arrivals.v1';
   static const _kSound = 'settings.sound.v1';
+  static const _kSnoozes = 'startAlarms.snoozes.v1';
+  static const _kAskedAlarms = 'startAlarms.asked.v1';
   static const kQueuedActions = 'notifications.actions.v1';
 
   List<T>? _readList<T>(String key, T Function(Map<String, dynamic>) f) {
@@ -89,6 +91,34 @@ class LocalStore {
   Future<void> saveSession(RunSession? s) => s == null
       ? _prefs.remove(_kSession)
       : _prefs.setString(_kSession, jsonEncode(s.toJson()));
+
+  /// Snoozed mission starts: mission id -> when to ring again. Also written
+  /// by the notification button while the app is closed.
+  Map<String, DateTime> loadSnoozes() {
+    final raw = _prefs.getString(_kSnoozes);
+    if (raw == null) return {};
+    return {
+      for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries)
+        e.key: DateTime.parse(e.value as String).toLocal(),
+    };
+  }
+
+  /// Saves the snoozes, dropping those older than a day before [now].
+  /// Stored in UTC, so a time zone change does not move them.
+  Future<void> saveSnoozes(Map<String, DateTime> v, DateTime now) {
+    final old = now.subtract(const Duration(days: 1));
+    return _prefs.setString(
+      _kSnoozes,
+      jsonEncode({
+        for (final e in v.entries)
+          if (e.value.isAfter(old)) e.key: e.value.toUtc().toIso8601String(),
+      }),
+    );
+  }
+
+  /// Whether the app has already asked for the permissions alarms need.
+  bool get askedForAlarms => _prefs.getBool(_kAskedAlarms) ?? false;
+  Future<void> setAskedForAlarms() => _prefs.setBool(_kAskedAlarms, true);
 
   SoundSettings loadSound() {
     final raw = _prefs.getString(_kSound);

@@ -78,23 +78,15 @@ int? suggestedMinutes(
   return (minutes - plannedMinutes).abs() >= minDiff ? minutes : null;
 }
 
-/// Consecutive days, ending with the most recent mission's day, on which
-/// every mission was on time.
+/// Days in a row on which every mission was on time, up to the most recent
+/// mission. Only being late ends the streak: a day without a mission (a
+/// weekend, a holiday) neither adds to it nor breaks it.
 int currentStreak(List<({DateTime day, bool onTime})> results) {
-  if (results.isEmpty) return 0;
   final byDay = <DateTime, bool>{};
   for (final r in results) {
     final d = DateTime(r.day.year, r.day.month, r.day.day);
     byDay[d] = (byDay[d] ?? true) && r.onTime;
   }
   final days = byDay.keys.toList()..sort();
-  var streak = 0;
-  DateTime? expected;
-  for (final d in days.reversed) {
-    if (expected != null && d != expected) break;
-    if (!byDay[d]!) break;
-    streak++;
-    expected = DateTime(d.year, d.month, d.day - 1);
-  }
-  return streak;
+  return days.reversed.takeWhile((d) => byDay[d]!).length;
 }

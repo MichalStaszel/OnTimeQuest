@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/palette.dart';
+import 'ui.dart';
 
 /// Asks for a short text (mission name, set name).
 ///
@@ -168,3 +169,38 @@ Future<bool> confirm(
   );
   return ok ?? false;
 }
+
+/// What an edit or deletion of a repeating mission applies to.
+enum SeriesScope { one, all }
+
+/// Asks "only this one or all?". Null when cancelled.
+Future<SeriesScope?> askSeriesScope(
+  BuildContext context, {
+  required String question,
+  required String one,
+  required String all,
+}) => showDialog<SeriesScope>(
+  context: context,
+  builder: (ctx) => AlertDialog(
+    title: Text(question),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppButton(one, onPressed: () => Navigator.pop(ctx, SeriesScope.one)),
+        const SizedBox(height: 10),
+        AppButton(
+          all,
+          tone: ButtonTone.outline,
+          onPressed: () => Navigator.pop(ctx, SeriesScope.all),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(ctx),
+        child: const Text('Anuluj'),
+      ),
+    ],
+  ),
+);

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../logic/format.dart';
+import '../logic/recurrence.dart';
+import '../models/mission.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/ui.dart';
@@ -17,7 +19,8 @@ class MissionsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final now = app.now();
-    final missions = app.missions;
+    final missions = app.singleMissions;
+    final series = app.series;
     String? lastDay;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -35,7 +38,7 @@ class MissionsScreen extends StatelessWidget {
             label: const Text('Nowa misja'),
           ),
         ),
-        if (missions.isEmpty)
+        if (missions.isEmpty && series.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
@@ -43,6 +46,11 @@ class MissionsScreen extends StatelessWidget {
               style: ts(size: 14, color: Palette.muted, height: 1.45),
             ),
           ),
+        if (series.isNotEmpty) const SectionLabel('Powtarzalne'),
+        for (final s in series) ...[
+          _SeriesTile(series: s, next: app.nextOf(s)),
+          const SizedBox(height: 8),
+        ],
         for (final m in missions) ...[
           if (dayLabel(m.day, now) != lastDay)
             SectionLabel(lastDay = dayLabel(m.day, now)),
@@ -73,6 +81,33 @@ class MissionsScreen extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// A repeating mission. Opens its next occurrence; saving asks whether to
+/// change only that one or all.
+class _SeriesTile extends StatelessWidget {
+  const _SeriesTile({required this.series, required this.next});
+
+  final Mission series;
+  final Mission? next;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = context.read<AppState>().now();
+    final next = this.next;
+    return MissionTile(
+      mission: next ?? series,
+      details: [
+        repeatLabel(series.repeatDays),
+        'bądź o ${hhmm((next ?? series).arriveAt)}',
+        if (next != null) 'następna ${dayLabel(next.day, now)}',
+      ].join(' · '),
+      onTap: () => MissionEditScreen.open(
+        context,
+        mission: next ?? occurrenceOn(series, series.day),
+      ),
     );
   }
 }

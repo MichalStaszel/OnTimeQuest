@@ -1,11 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../art/sprites.dart';
 import '../logic/format.dart';
 import '../logic/planner.dart';
+import '../logic/recurrence.dart';
+import '../logic/start_alarms.dart';
 import '../models/block.dart';
 import '../models/mission.dart';
+import '../notifications/session_notifications.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/dialogs.dart';
@@ -33,6 +39,33 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
 
   bool get _isNew => widget.mission == null;
 
+  /// The series this mission is one day of, if it repeats.
+  late final Mission? _series = context.read<AppState>().seriesOf(_m);
+
+  late Set<int> _days = {...?_series?.repeatDays};
+  late bool _pickDays =
+      _days.isNotEmpty && repeatLabel(_days) != repeatLabel(workdays);
+
+  bool get _repeats => _days.isNotEmpty || _pickDays;
+
+  /// The first day a new series happens: today if its start is still
+  /// ahead, else the next matching weekday.
+  DateTime _firstDay(DateTime now) {
+    final today = dateOnly(now);
+    final from = _m.copyWith(day: today).startAt.isAfter(now)
+        ? today
+        : addDays(today, 1);
+    for (var i = 0; i < 7; i++) {
+      final d = addDays(from, i);
+      if (_days.isEmpty || _days.contains(d.weekday)) return d;
+    }
+    return from;
+  }
+
+  /// The mission as shown and saved, on a concrete day.
+  Mission _onDay(DateTime now) =>
+      _repeats && _series == null ? _m.copyWith(day: _firstDay(now)) : _m;
+
   @override
   void dispose() {
     _title.dispose();
@@ -41,7 +74,9 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
 
   void _update(Mission m) => setState(() => _m = m);
 
-  void _save() {
+  Future<void> _save() async {
+    final app = context.read<AppState>();
+    final notifications = context.read<SessionNotifications?>();
     final title = _title.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -55,15 +90,62 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
       );
       return;
     }
-    context.read<AppState>().saveMission(_m.copyWith(title: title));
-    Navigator.pop(context);
+    if (_repeats && _days.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wybierz przynajmniej jeden dzień')),
+      );
+      return;
+    }
+    final m = _onDay(app.now()).copyWith(title: title);
+    final series = _series;
+    if (series == null) {
+      app.saveMission(m.copyWith(repeatDays: _days));
+    } else if (!setEquals(_days, series.repeatDays)) {
+      app.saveSeries(m, _days); // other weekdays only make sense for all
+    } else {
+      final scope = await askSeriesScope(
+        context,
+        question: 'Co zmienić?',
+        one: 'Tylko tę (${dayLabel(m.day, app.now())})',
+        all: 'Wszystkie',
+      );
+      if (scope == null) return;
+      scope == SeriesScope.one ? app.saveMission(m) : app.saveSeries(m, _days);
+    }
+    // Without the permissions the start alarm would stay silent.
+    unawaited(notifications?.askPermissionsOnce());
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _delete(AppState app) async {
+    if (_series == null) {
+      if (!await confirm(context, 'Usunąć misję „${_m.title}”?', yes: 'Usuń')) {
+        return;
+      }
+      app.deleteMission(_m.id);
+    } else {
+      final scope = await askSeriesScope(
+        context,
+        question: 'Co usunąć?',
+        one: 'Tylko tę (${dayLabel(_m.day, app.now())})',
+        all: 'Wszystkie',
+      );
+      if (scope == null) return;
+      scope == SeriesScope.one
+          ? app.deleteMission(_m.id)
+          : app.deleteSeries(_m);
+    }
+    if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final now = app.now();
-    final schedule = planBackwards(arriveAt: _m.arriveAt, steps: _m.steps);
+    final schedule = planBackwards(
+      arriveAt: _onDay(now).arriveAt,
+      steps: _m.steps,
+    );
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     final startPassed = schedule.startAt.isBefore(now);
@@ -80,17 +162,7 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
             IconButton(
               tooltip: 'Usuń misję',
               icon: const Icon(Icons.delete_outline, color: Palette.muted),
-              onPressed: () async {
-                if (!await confirm(
-                  context,
-                  'Usunąć misję „${_m.title}”?',
-                  yes: 'Usuń',
-                )) {
-                  return;
-                }
-                app.deleteMission(_m.id);
-                if (context.mounted) Navigator.pop(context);
-              },
+              onPressed: () => _delete(app),
             ),
           TextButton(onPressed: _save, child: const Text('Zapisz')),
           const SizedBox(width: 6),
@@ -162,50 +234,116 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: _Field(
-                      label: 'Kiedy',
-                      value: Text(
-                        dayLabel(_m.day, now),
-                        style: ts(size: 16, weight: 600),
+                  if (_repeats)
+                    Expanded(
+                      child: _Field(
+                        label: _series == null ? 'Pierwszy raz' : 'Ta misja',
+                        value: Text(
+                          dayLabel(_onDay(now).day, now),
+                          style: ts(size: 16, weight: 600),
+                        ),
+                        onTap: null,
                       ),
-                      onTap: () async {
-                        final d = await showDatePicker(
-                          context: context,
-                          initialDate: _m.day.isBefore(today) ? today : _m.day,
-                          firstDate: today,
-                          lastDate: today.add(const Duration(days: 365)),
-                        );
-                        if (d != null) {
-                          _update(
-                            _m.copyWith(day: DateTime(d.year, d.month, d.day)),
+                    )
+                  else
+                    Expanded(
+                      child: _Field(
+                        label: 'Kiedy',
+                        value: Text(
+                          dayLabel(_m.day, now),
+                          style: ts(size: 16, weight: 600),
+                        ),
+                        onTap: () async {
+                          final d = await showDatePicker(
+                            context: context,
+                            initialDate: _m.day.isBefore(today)
+                                ? today
+                                : _m.day,
+                            firstDate: today,
+                            lastDate: today.add(const Duration(days: 365)),
                           );
-                        }
-                      },
+                          if (d != null) {
+                            _update(
+                              _m.copyWith(
+                                day: DateTime(d.year, d.month, d.day),
+                              ),
+                            );
+                          }
+                        },
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 8),
+              if (!_repeats)
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    Pill(
+                      text: 'dziś',
+                      color: _sameDay(_m.day, today)
+                          ? Palette.gold
+                          : Palette.muted,
+                      onTap: () => _update(_m.copyWith(day: today)),
+                    ),
+                    Pill(
+                      text: 'jutro',
+                      color: _sameDay(_m.day, tomorrow)
+                          ? Palette.gold
+                          : Palette.muted,
+                      onTap: () => _update(_m.copyWith(day: tomorrow)),
+                    ),
+                  ],
+                ),
+              const SectionLabel('Powtarzanie'),
               Wrap(
-                spacing: 6,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Pill(
-                    text: 'dziś',
-                    color: _sameDay(_m.day, today)
-                        ? Palette.gold
-                        : Palette.muted,
-                    onTap: () => _update(_m.copyWith(day: today)),
+                  _Choice(
+                    'jednorazowo',
+                    selected: !_repeats,
+                    onTap: () => setState(() {
+                      _days = {};
+                      _pickDays = false;
+                    }),
                   ),
-                  Pill(
-                    text: 'jutro',
-                    color: _sameDay(_m.day, tomorrow)
-                        ? Palette.gold
-                        : Palette.muted,
-                    onTap: () => _update(_m.copyWith(day: tomorrow)),
+                  _Choice(
+                    'dni robocze',
+                    selected: _repeats && !_pickDays,
+                    onTap: () => setState(() {
+                      _days = {...workdays};
+                      _pickDays = false;
+                    }),
+                  ),
+                  _Choice(
+                    'wybrane dni',
+                    selected: _pickDays,
+                    onTap: () => setState(() => _pickDays = true),
                   ),
                 ],
               ),
+              if (_pickDays) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (var d = 1; d <= 7; d++) ...[
+                      if (d > 1) const SizedBox(width: 4),
+                      Expanded(
+                        child: _Choice(
+                          shortWeekdays[d - 1],
+                          selected: _days.contains(d),
+                          onTap: () => setState(
+                            () => _days = _days.contains(d)
+                                ? ({..._days}..remove(d))
+                                : {..._days, d},
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
               SectionLabel(
                 'Liczę od końca',
                 trailing: Pill(
@@ -312,15 +450,11 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'Budzik',
+                          'Przypomnienie',
                           style: ts(size: 12, color: Palette.muted),
                         ),
                         Text(
-                          hhmm(
-                            schedule.startAt.subtract(
-                              const Duration(minutes: 10),
-                            ),
-                          ),
+                          hhmm(schedule.startAt.subtract(soonBefore)),
                           style: numStyle(36),
                         ),
                       ],
@@ -330,7 +464,12 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Całość ${durationLabel(schedule.totalMinutes)}. Budzik to na razie tylko podpowiedź, powiadomienia są w planach.',
+                [
+                  'Całość ${durationLabel(schedule.totalMinutes)}.',
+                  startPassed
+                      ? 'Start już minął, więc alarm nie zadzwoni.'
+                      : 'O ${hhmm(schedule.startAt)} zadzwoni alarm. Jeśli go nie usłyszysz, wróci po 2 i 5 min.',
+                ].join(' '),
                 style: ts(size: 11.5, color: Palette.faint),
               ),
             ],
@@ -410,12 +549,53 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// One option of a small choice, 48 dp high.
+class _Choice extends StatelessWidget {
+  const _Choice(this.label, {required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    child: Material(
+      color: selected ? Palette.gold : Palette.card2,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Center(
+            widthFactor: 1.25,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: ts(
+                  size: 14,
+                  weight: 500,
+                  color: selected ? Palette.onAccent : Palette.text,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _Field extends StatelessWidget {
   const _Field({required this.label, required this.value, required this.onTap});
 
   final String label;
   final Widget value;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
