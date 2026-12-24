@@ -88,9 +88,24 @@ void main() {
         0,
       );
       expect(
+        // The 25th had no mission: neutral, so the streak goes on.
         currentStreak([...r, (day: DateTime(2026, 11, 26), onTime: true)]),
-        1,
+        4,
       );
+    });
+
+    test('a weekend without missions keeps the streak, being late ends it', () {
+      final week = [
+        for (var d = 16; d <= 20; d++) // Monday to Friday
+          (day: DateTime(2026, 11, d, 9), onTime: true),
+      ];
+      final monday = (day: DateTime(2026, 11, 23, 9), onTime: true);
+      expect(currentStreak([...week, monday]), 6);
+      final lateMonday = (day: DateTime(2026, 11, 23, 9), onTime: false);
+      expect(currentStreak([...week, lateMonday]), 0);
+      final tuesday = (day: DateTime(2026, 11, 24, 9), onTime: true);
+      expect(currentStreak([...week, lateMonday, tuesday]), 1);
+      expect(currentStreak([]), 0);
     });
   });
 

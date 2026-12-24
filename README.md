@@ -70,6 +70,8 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
   at 15, Wanderer at 40, ??? at 100), and a shop (apples, hat, plant, lamp).
   Bought items show up in the room. No punishments: Tiko never dies or gets
   sick, and fullness never drops below 20%.
+- **Streak:** days in a row on time. Only being late ends it; days without a
+  mission (weekends, holidays, skipped or never started) are neutral.
 - **Postęp (Progress):** on-time % and average lateness (last 30 days vs your
   first 5 missions), minutes late per week, the last 2 weeks, and the blocks
   whose times were learned.
