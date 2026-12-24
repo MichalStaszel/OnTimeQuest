@@ -49,9 +49,12 @@ class RearmReceiver : BroadcastReceiver() {
                 result.success(null)
                 handler.post(destroy)
             }
-        // Android limits how long a broadcast may stay open. A slow phone
-        // may need more time right after a restart, so the engine goes on.
-        handler.postDelayed(release, 9_000)
+        // While the broadcast is open Android keeps this process awake; once
+        // it is finished the process may be frozen half way. So hold it as
+        // long as allowed: 10 s for foreground broadcasts, 60 s for others
+        // (restart).
+        val foreground = intent.flags and Intent.FLAG_RECEIVER_FOREGROUND != 0
+        handler.postDelayed(release, if (foreground) 9_000 else 50_000)
         handler.postDelayed(destroy, 60_000)
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint(

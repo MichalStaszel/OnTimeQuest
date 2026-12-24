@@ -231,6 +231,7 @@ Future<void> rearmAlarmsInBackground() async {
         exact: await _canBeExact(plugin),
       );
     }
+    debugPrint('Alarms planned again.');
   } catch (e, st) {
     debugPrint('Re-arming alarms failed: $e\n$st');
   } finally {
