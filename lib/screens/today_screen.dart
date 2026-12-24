@@ -142,6 +142,9 @@ class _TodayScreenState extends State<TodayScreen> {
             MissionTile(
               mission: m,
               onTap: () => MissionEditScreen.open(context, mission: m),
+              onSkip: m.seriesId == null
+                  ? null
+                  : () => skipWithUndo(context, m),
             ),
             const SizedBox(height: 8),
           ],
@@ -271,10 +274,37 @@ class _NextCard extends StatelessWidget {
                     CountdownScreen.open(context);
                   },
           ),
+          if (mission.seriesId != null)
+            TextButton(
+              onPressed: () => skipWithUndo(context, mission),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(
+                'Pomiń ${dayLabel(mission.startAt, now)}',
+                style: ts(size: 14, weight: 500, color: Palette.muted),
+              ),
+            ),
         ],
       ),
     );
   }
+}
+
+/// "Pomiń dziś": one tap, with a way back.
+void skipWithUndo(BuildContext context, Mission m) {
+  final app = context.read<AppState>();
+  final undo = app.skipOccurrence(m);
+  ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          'Pominięte: ${m.title}, ${dayLabel(m.startAt, app.now())}',
+        ),
+        action: SnackBarAction(label: 'Cofnij', onPressed: undo),
+        // With an action it would otherwise stay until dismissed.
+        persist: false,
+      ),
+    );
 }
 
 DateTime? _leaveAt(Mission m) {
@@ -319,16 +349,21 @@ class MissionTile extends StatelessWidget {
     super.key,
     required this.mission,
     this.onTap,
-    this.showDay = false,
+    this.onSkip,
+    this.details,
   });
 
   final Mission mission;
   final VoidCallback? onTap;
-  final bool showDay;
+
+  /// Shows "Pomiń" for one day of a repeating mission.
+  final VoidCallback? onSkip;
+
+  /// Replaces the usual second line.
+  final String? details;
 
   @override
   Widget build(BuildContext context) {
-    final now = context.read<AppState>().now();
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -337,19 +372,9 @@ class MissionTile extends StatelessWidget {
         children: [
           SizedBox(
             width: 52,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hhmm(mission.startAt),
-                  style: numStyle(24, color: Palette.gold),
-                ),
-                if (showDay)
-                  Text(
-                    dayLabel(mission.day, now),
-                    style: ts(size: 11, color: Palette.muted),
-                  ),
-              ],
+            child: Text(
+              hhmm(mission.startAt),
+              style: numStyle(24, color: Palette.gold),
             ),
           ),
           const SizedBox(width: 8),
@@ -362,19 +387,26 @@ class MissionTile extends StatelessWidget {
                   style: ts(size: 14.5, weight: 600),
                 ),
                 Text(
-                  [
-                    'bądź o ${hhmm(mission.arriveAt)}',
-                    if (mission.setName != null)
-                      'zestaw „${mission.setName}”'
-                    else
-                      blocksWord(mission.steps.length),
-                  ].join(' · '),
+                  details ??
+                      [
+                        'bądź o ${hhmm(mission.arriveAt)}',
+                        if (mission.setName != null)
+                          'zestaw „${mission.setName}”'
+                        else
+                          blocksWord(mission.steps.length),
+                      ].join(' · '),
                   style: ts(size: 12, color: Palette.muted),
                 ),
               ],
             ),
           ),
-          if (mission.steps.isNotEmpty)
+          if (onSkip != null)
+            IconButton(
+              tooltip: 'Pomiń dziś',
+              onPressed: onSkip,
+              icon: const Icon(Icons.event_busy, color: Palette.muted),
+            )
+          else if (mission.steps.isNotEmpty)
             SpriteBox(Sprites.forIcon(mission.steps.last.icon), size: 30),
         ],
       ),

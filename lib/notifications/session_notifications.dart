@@ -310,7 +310,7 @@ class SessionNotifications with WidgetsBindingObserver {
   /// changed, so it can follow every state change.
   void syncStartAlarms({bool force = false}) {
     if (!_supported) return;
-    final missions = app.missionsForAlarms;
+    final missions = app.missions;
     final snoozes = store.loadSnoozes();
     final session = app.session;
     final now = app.now();

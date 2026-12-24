@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/local_store.dart';
 import '../logic/format.dart';
+import '../logic/recurrence.dart';
 import '../logic/start_alarms.dart';
 import '../models/mission.dart';
 import '../models/run_session.dart';
@@ -175,7 +176,7 @@ Future<void> armStartAlarmsFromStore(
   bool force = false,
 }) async => armStartAlarms(
   plugin,
-  missions: store.loadMissions() ?? const [],
+  missions: upcomingMissions(store.loadMissions() ?? const [], now),
   snoozes: store.loadSnoozes(),
   session: store.loadSession(),
   now: now,
@@ -188,9 +189,10 @@ Future<void> armStartAlarmsFromStore(
 Future<void> snoozeFromNotification(String missionId, DateTime now) async {
   final store = await LocalStore.open();
   await store.reload();
-  final m = (store.loadMissions() ?? const <Mission>[])
-      .where((m) => m.id == missionId)
-      .firstOrNull;
+  final m = upcomingMissions(
+    store.loadMissions() ?? const [],
+    now,
+  ).where((m) => m.id == missionId).firstOrNull;
   if (m == null || store.loadSession()?.missionId == missionId) return;
   final until = now.add(snoozeFor);
   await store.saveSnoozes(store.loadSnoozes()..[missionId] = until, now);

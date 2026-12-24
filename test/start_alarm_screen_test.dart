@@ -81,11 +81,11 @@ void main() {
     final app = await bootApp(t, clock);
     final sample = app.nextMission!;
     expect(sample.id, sampleMissionId);
-    expect(planStartAlarms(app.missionsForAlarms, clock.now), isEmpty);
+    expect(planStartAlarms(app.missions, clock.now), isEmpty);
     app.saveMission(sample.copyWith(title: 'Praca'));
     final m = app.missions.single;
     expect(m.id, isNot(sampleMissionId));
-    expect(planStartAlarms(app.missionsForAlarms, clock.now).length, 4);
+    expect(planStartAlarms(app.missions, clock.now).length, 4);
     app.snoozeStart(m);
     app.saveMission(m.copyWith(arriveHour: 13));
     expect(app.snoozedUntil(m), isNull);

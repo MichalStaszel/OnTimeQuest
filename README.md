@@ -47,6 +47,9 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
   today/tomorrow/date, "use a set", blocks planned backwards (drag, swipe to
   delete, tap for minutes), a "zwykle 32" hint from history, the start and
   the reminder 10 min before it.
+- **Repeating missions:** once, on workdays or on chosen weekdays.
+  "Pomiń dziś" skips one day with one tap (with undo). Editing or deleting
+  asks "tylko ta" or "wszystkie".
 - **Start alarm:** rings when it is time to start, also with the screen
   locked, the phone asleep or the app closed. See "Start alarm" below.
 - **Blocks & sets:** a library with a bottom sheet for icon, minutes, the
@@ -78,7 +81,8 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
 - Location-based arrival (it is a button for now).
 - Real art: everything is placeholder pixel art drawn in code (`lib/art/`).
   This will be swapped for an AI-generated set later.
-- Rudi the fox, more scenes and items, recurring missions.
+- Rudi the fox, more scenes and items.
+- Public holidays: workdays mean Monday to Friday, skip the day by hand.
 
 ## Start alarm (Android)
 
@@ -101,7 +105,9 @@ How it is built:
   restart, an app update, or a time or time zone change. It replaces the
   plugin's boot receiver, which would ring everything missed while the phone
   was off and does not react to time zones.
-- Alarms are scheduled 14 days ahead.
+- Alarms are scheduled 14 days ahead, repeating missions included, so they
+  ring even if the app is not opened for a week. Opening it moves the 14
+  days forward.
 - `MainActivity` may show over the lock screen. When the display goes off
   and no mission is running, the app steps back so it does not cover the
   lock screen.
@@ -113,6 +119,16 @@ them until the app is opened again. Google Play will need a declaration for
 
 Permissions are asked for when the first mission is saved. If something is
 missing, Dziś shows a red card with a button to the settings.
+
+## Repeating missions
+
+A series is an ordinary `Mission` with `repeatDays` (weekdays of the arrival)
+and `skippedDays`. `lib/logic/recurrence.dart` turns it into missions on
+concrete days with stable ids (`<series>@2026-12-28`); screens, alarms and the
+countdown only see those. A day changed with "tylko ta" is stored as its own
+mission. Learned block times go into the series, so every later day has them.
+The saved format only gained optional fields; data from older versions opens
+unchanged (`test/recurrence_test.dart`).
 
 ## Notifications (Android)
 
@@ -162,7 +178,7 @@ lib/
   models/                 Block/BlockSet, Mission/PlanStep, RunSession,
                           CompanionState + stages + shop, history
   logic/                  planner (backwards, learning, streak), start alarms,
-                          rewards, format
+                          recurrence, rewards, format
   audio/                  cue tracker, jingles, voice lines, sound player
   notifications/          start alarm, ongoing progress notification,
                           reminders, buttons

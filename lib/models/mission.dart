@@ -61,6 +61,10 @@ class PlanStep {
 
 /// A mission: be at [title] on [day] at [arriveHour]:[arriveMinute],
 /// with [steps] leading there.
+///
+/// With [repeatDays] it is a series: a template that happens on those
+/// weekdays from [day] on. logic/recurrence.dart turns it into missions
+/// on concrete days; screens and alarms only see those.
 class Mission {
   const Mission({
     required this.id,
@@ -70,12 +74,15 @@ class Mission {
     required this.arriveMinute,
     required this.steps,
     this.setName,
+    this.repeatDays = const {},
+    this.skippedDays = const {},
+    this.seriesId,
   });
 
   final String id;
   final String title;
 
-  /// Midnight of the mission's day.
+  /// Midnight of the mission's day (for a series: the first possible day).
   final DateTime day;
   final int arriveHour;
   final int arriveMinute;
@@ -83,6 +90,18 @@ class Mission {
 
   /// Name of the set it was built from, shown on Today ("zestaw ...").
   final String? setName;
+
+  /// Weekdays of the arrival, 1 = Monday. Empty: a one-off mission.
+  final Set<int> repeatDays;
+
+  /// Days ("2026-12-28") on which a series does not happen: skipped, done
+  /// already, or replaced by a changed copy.
+  final Set<String> skippedDays;
+
+  /// For one occurrence of a series: the series it came from.
+  final String? seriesId;
+
+  bool get repeats => repeatDays.isNotEmpty;
 
   DateTime get arriveAt =>
       DateTime(day.year, day.month, day.day, arriveHour, arriveMinute);
@@ -99,6 +118,9 @@ class Mission {
     arriveMinute: arriveMinute,
     steps: steps,
     setName: setName,
+    repeatDays: repeatDays,
+    skippedDays: skippedDays,
+    seriesId: seriesId,
   );
 
   Mission copyWith({
@@ -108,6 +130,8 @@ class Mission {
     int? arriveMinute,
     List<PlanStep>? steps,
     String? setName,
+    Set<int>? repeatDays,
+    Set<String>? skippedDays,
   }) => Mission(
     id: id,
     title: title ?? this.title,
@@ -116,6 +140,9 @@ class Mission {
     arriveMinute: arriveMinute ?? this.arriveMinute,
     steps: steps ?? this.steps,
     setName: setName ?? this.setName,
+    repeatDays: repeatDays ?? this.repeatDays,
+    skippedDays: skippedDays ?? this.skippedDays,
+    seriesId: seriesId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -126,6 +153,9 @@ class Mission {
     'arriveMinute': arriveMinute,
     'steps': steps.map((s) => s.toJson()).toList(),
     'setName': setName,
+    if (repeats) 'repeatDays': repeatDays.toList()..sort(),
+    if (skippedDays.isNotEmpty) 'skippedDays': skippedDays.toList()..sort(),
+    if (seriesId != null) 'seriesId': seriesId,
   };
 
   factory Mission.fromJson(Map<String, dynamic> j) => Mission(
@@ -138,5 +168,9 @@ class Mission {
         .map((e) => PlanStep.fromJson(e as Map<String, dynamic>))
         .toList(),
     setName: j['setName'] as String?,
+    // Missing in data saved before repeating missions existed.
+    repeatDays: {...((j['repeatDays'] as List?) ?? const []).cast<int>()},
+    skippedDays: {...((j['skippedDays'] as List?) ?? const []).cast<String>()},
+    seriesId: j['seriesId'] as String?,
   );
 }

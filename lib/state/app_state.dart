@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 
 import '../art/companion_art.dart';
 import '../audio/sound_player.dart';
@@ -8,6 +8,7 @@ import '../audio/sound_settings.dart';
 import '../data/defaults.dart';
 import '../data/local_store.dart';
 import '../logic/planner.dart';
+import '../logic/recurrence.dart';
 import '../logic/rewards.dart';
 import '../logic/start_alarms.dart';
 import '../models/block.dart';
@@ -190,15 +191,33 @@ class AppState extends ChangeNotifier {
 
   // -------------------------------------------------------------- missions
 
-  /// Upcoming missions, soonest first (ones still in progress included).
-  List<Mission> get missions {
-    final list = List.of(_missions)
-      ..sort((a, b) => a.arriveAt.compareTo(b.arriveAt));
-    return list;
-  }
+  /// Missions on concrete days, soonest first (ones still in progress
+  /// included). Repeating missions are spread over the next two weeks.
+  List<Mission> get missions => upcomingMissions(_missions, now());
+
+  /// Repeating missions, by arrival time.
+  List<Mission> get series => _missions.where((m) => m.repeats).toList()
+    ..sort(
+      (a, b) => (a.arriveHour * 60 + a.arriveMinute).compareTo(
+        b.arriveHour * 60 + b.arriveMinute,
+      ),
+    );
+
+  /// One-off missions and single changed days, for the Plan screen.
+  List<Mission> get singleMissions =>
+      missions.where((m) => _missions.any((x) => x.id == m.id)).toList();
+
+  Mission? seriesOf(Mission m) => m.repeats
+      ? m
+      : _missions.where((x) => x.repeats && x.id == m.seriesId).firstOrNull;
+
+  /// The next time a series happens, or null if all near days are skipped.
+  Mission? nextOf(Mission series) => missions
+      .where((m) => m.seriesId == series.id && m.arriveAt.isAfter(now()))
+      .firstOrNull;
 
   Mission? missionById(String id) {
-    for (final m in _missions) {
+    for (final m in missions) {
       if (m.id == id) return m;
     }
     return null;
@@ -222,9 +241,9 @@ class AppState extends ChangeNotifier {
       for (final m in missions)
         if (m.id != next?.id &&
             m.arriveAt.isAfter(n) &&
-            m.day.year == n.year &&
-            m.day.month == n.month &&
-            m.day.day == n.day)
+            // Also one that starts tonight and ends after midnight.
+            (dateOnly(m.day) == dateOnly(n) ||
+                dateOnly(m.startAt) == dateOnly(n)))
           m,
     ];
   }
@@ -243,6 +262,11 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Adds or replaces a mission.
+  ///
+  /// When [m] is one occurrence of a series, only that day changes: the
+  /// day is taken out of the series and [m] is stored on its own. To change
+  /// the whole series, use [saveSeries].
   void saveMission(Mission m) {
     // The example becomes a real mission (with alarms) once it is edited.
     if (m.id == sampleMissionId) {
@@ -250,18 +274,84 @@ class AppState extends ChangeNotifier {
       m = m.withId(newId('m'));
     }
     _clearSnooze(m.id); // a new plan starts from its own start time
+    if (!m.repeats) _takeOutOfSeries(m);
     final i = _missions.indexWhere((x) => x.id == m.id);
     if (i < 0) {
       _missions.add(m);
     } else {
       _missions[i] = m;
     }
-    _store.saveMissions(_missions);
-    notifyListeners();
+    _storeMissions();
   }
 
+  /// Applies an edited [occurrence] to its whole series, now repeating on
+  /// [repeatDays]. With no days left the series ends and the occurrence
+  /// stays as a one-off mission.
+  void saveSeries(Mission occurrence, Set<int> repeatDays) {
+    final s = seriesOf(occurrence);
+    if (s == null) return;
+    _clearSnooze(occurrence.id);
+    // A copy changed earlier for this day gives way to the series.
+    _missions.removeWhere((x) => x.id == occurrence.id && x.id != s.id);
+    final i = _missions.indexWhere((x) => x.id == s.id);
+    if (repeatDays.isEmpty) {
+      _missions[i] = Mission(
+        id: newId('m'),
+        title: occurrence.title,
+        day: occurrence.day,
+        arriveHour: occurrence.arriveHour,
+        arriveMinute: occurrence.arriveMinute,
+        steps: occurrence.steps,
+        setName: occurrence.setName,
+      );
+    } else {
+      _missions[i] = withDay(s, occurrence.day).copyWith(
+        title: occurrence.title,
+        arriveHour: occurrence.arriveHour,
+        arriveMinute: occurrence.arriveMinute,
+        steps: occurrence.steps,
+        setName: occurrence.setName,
+        repeatDays: repeatDays,
+      );
+    }
+    _storeMissions();
+  }
+
+  /// Deletes a one-off mission, a whole series, or skips one occurrence.
   void deleteMission(String id) {
+    final m = missionById(id);
+    if (m != null) _takeOutOfSeries(m);
+    _clearSnooze(id);
     _missions.removeWhere((m) => m.id == id);
+    _storeMissions();
+  }
+
+  /// Deletes the series of [m] with all its days, changed ones too.
+  void deleteSeries(Mission m) {
+    final id = seriesOf(m)?.id ?? m.id;
+    _missions.removeWhere((x) => x.id == id || x.seriesId == id);
+    _storeMissions();
+  }
+
+  /// "Pomiń dziś": this one day does not happen. Returns how to undo it.
+  VoidCallback skipOccurrence(Mission m) {
+    final before = List.of(_missions);
+    deleteMission(m.id);
+    final after = List.of(_missions);
+    return () {
+      // Only if nothing else has changed since.
+      if (!listEquals(_missions, after)) return;
+      _missions = before;
+      _storeMissions();
+    };
+  }
+
+  void _takeOutOfSeries(Mission m) {
+    final i = _missions.indexWhere((x) => x.repeats && x.id == m.seriesId);
+    if (i >= 0) _missions[i] = withoutDay(_missions[i], m.day, now());
+  }
+
+  void _storeMissions() {
     _store.saveMissions(_missions);
     notifyListeners();
   }
@@ -274,9 +364,6 @@ class AppState extends ChangeNotifier {
 
   /// Asks the home screen to show the countdown.
   final countdownRequest = ValueNotifier<int>(0);
-
-  /// Missions the start alarms are planned for.
-  List<Mission> get missionsForAlarms => missions;
 
   /// When the alarm of [m] will ring again after "Za 5 min", else null.
   DateTime? snoozedUntil(Mission m) {
@@ -507,6 +594,9 @@ class AppState extends ChangeNotifier {
       _companion.copyWith(coins: _companion.coins + reward.total, food: food),
       notify: false,
     );
+    // A repeating mission is done for this day only.
+    final done = missionById(s.missionId);
+    if (done != null) _takeOutOfSeries(done);
     _missions.removeWhere((m) => m.id == s.missionId);
     _store.saveMissions(_missions);
     _session = null;
