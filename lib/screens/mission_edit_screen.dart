@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../art/sprites.dart';
 import '../logic/format.dart';
 import '../logic/planner.dart';
+import '../logic/start_alarms.dart';
 import '../models/block.dart';
 import '../models/mission.dart';
+import '../notifications/session_notifications.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/dialogs.dart';
@@ -56,6 +60,8 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
       return;
     }
     context.read<AppState>().saveMission(_m.copyWith(title: title));
+    // Without the permissions the start alarm would stay silent.
+    unawaited(context.read<SessionNotifications?>()?.askPermissionsOnce());
     Navigator.pop(context);
   }
 
@@ -312,15 +318,11 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'Budzik',
+                          'Przypomnienie',
                           style: ts(size: 12, color: Palette.muted),
                         ),
                         Text(
-                          hhmm(
-                            schedule.startAt.subtract(
-                              const Duration(minutes: 10),
-                            ),
-                          ),
+                          hhmm(schedule.startAt.subtract(soonBefore)),
                           style: numStyle(36),
                         ),
                       ],
@@ -330,7 +332,12 @@ class _MissionEditScreenState extends State<MissionEditScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Całość ${durationLabel(schedule.totalMinutes)}. Budzik to na razie tylko podpowiedź, powiadomienia są w planach.',
+                [
+                  'Całość ${durationLabel(schedule.totalMinutes)}.',
+                  startPassed
+                      ? 'Start już minął, więc alarm nie zadzwoni.'
+                      : 'O ${hhmm(schedule.startAt)} zadzwoni alarm. Jeśli go nie usłyszysz, wróci po 2 i 5 min.',
+                ].join(' '),
                 style: ts(size: 11.5, color: Palette.faint),
               ),
             ],

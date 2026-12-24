@@ -9,6 +9,7 @@ import '../data/defaults.dart';
 import '../data/local_store.dart';
 import '../logic/planner.dart';
 import '../logic/rewards.dart';
+import '../logic/start_alarms.dart';
 import '../models/block.dart';
 import '../models/companion.dart';
 import '../models/history.dart';
@@ -243,6 +244,12 @@ class AppState extends ChangeNotifier {
   }
 
   void saveMission(Mission m) {
+    // The example becomes a real mission (with alarms) once it is edited.
+    if (m.id == sampleMissionId) {
+      _missions.removeWhere((x) => x.id == m.id);
+      m = m.withId(newId('m'));
+    }
+    _clearSnooze(m.id); // a new plan starts from its own start time
     final i = _missions.indexWhere((x) => x.id == m.id);
     if (i < 0) {
       _missions.add(m);
@@ -258,6 +265,60 @@ class AppState extends ChangeNotifier {
     _store.saveMissions(_missions);
     notifyListeners();
   }
+
+  // ---------------------------------------------------------- start alarm
+
+  /// The start alarm to show full screen (a mission id), set when its
+  /// notification opens the app. Shown and cleared by the home screen.
+  final alarmRequest = ValueNotifier<String?>(null);
+
+  /// Asks the home screen to show the countdown.
+  final countdownRequest = ValueNotifier<int>(0);
+
+  /// Missions the start alarms are planned for.
+  List<Mission> get missionsForAlarms => missions;
+
+  /// When the alarm of [m] will ring again after "Za 5 min", else null.
+  DateTime? snoozedUntil(Mission m) {
+    final t = _store.loadSnoozes()[m.id];
+    return t != null && t.isAfter(now()) ? t : null;
+  }
+
+  /// "Za 5 min" on the alarm screen. Returns when it will ring again.
+  DateTime snoozeStart(Mission m) {
+    final until = now().add(snoozeFor);
+    _store.saveSnoozes(_store.loadSnoozes()..[m.id] = until, now());
+    notifyListeners();
+    return until;
+  }
+
+  void _clearSnooze(String missionId) {
+    final all = _store.loadSnoozes();
+    if (all.remove(missionId) != null) _store.saveSnoozes(all, now());
+  }
+
+  /// "Zaczynam" on an alarm: starts the mission, unless one is already
+  /// running, and opens the countdown.
+  void startFromAlarm(String missionId) {
+    if (!_companion.onboarded) return;
+    final m = missionById(missionId);
+    if (_session == null) {
+      if (m == null || m.steps.isEmpty) return;
+      startSession(m);
+    }
+    alarmRequest.value = null;
+    countdownRequest.value++;
+  }
+
+  /// The alarm notification was tapped or opened the app by itself.
+  void showStartAlarm(String missionId) {
+    if (!_companion.onboarded || missionById(missionId) == null) return;
+    if (_session?.missionId == missionId) return;
+    alarmRequest.value = missionId;
+  }
+
+  /// Values written while the app was in the background (snoozes) changed.
+  void storeReloaded() => notifyListeners();
 
   Schedule scheduleOf(Mission m) =>
       planBackwards(arriveAt: m.arriveAt, steps: m.steps);

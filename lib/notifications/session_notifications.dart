@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/local_store.dart';
+import '../logic/start_alarms.dart';
 import '../models/block.dart';
 import '../models/run_session.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import 'mission_notice.dart';
+import 'start_alarm_scheduler.dart';
 
 const _ongoingId = 1;
 const _testId = 20;
@@ -47,6 +50,17 @@ final _alertChannel = AndroidNotificationChannel(
 @pragma('vm:entry-point')
 Future<void> onNotificationActionInBackground(NotificationResponse r) async {
   final id = r.actionId;
+  final start = parseStartPayload(r.payload);
+  if (id == actionSnooze && start != null) {
+    WidgetsFlutterBinding.ensureInitialized();
+    DartPluginRegistrant.ensureInitialized();
+    try {
+      await snoozeFromNotification(start.missionId, DateTime.now());
+    } catch (e, st) {
+      debugPrint('Snooze failed: $e\n$st');
+    }
+    return;
+  }
   if (id != _actionDone && id != _actionPlus5) return;
   WidgetsFlutterBinding.ensureInitialized();
   // Plugins (shared_preferences, notifications) are not registered in a
@@ -202,15 +216,20 @@ class AlertStatus {
     required this.supported,
     required this.notifications,
     required this.exactAlarms,
+    this.fullScreen = true,
     this.lastError,
   });
 
   final bool supported;
   final bool notifications;
   final bool exactAlarms;
+
+  /// The start alarm may open over the lock screen. Without it the alarm
+  /// still rings, only as a notification.
+  final bool fullScreen;
   final String? lastError;
 
-  bool get ok => !supported || (notifications && exactAlarms);
+  bool get ok => !supported || (notifications && exactAlarms && fullScreen);
 }
 
 /// Android notifications for a running mission:
@@ -221,6 +240,9 @@ class AlertStatus {
 ///   minutes later. They are scheduled in the system as soon as a block
 ///   starts, so they ring with the screen off or the app closed, and
 ///   rescheduled whenever the block or its length changes.
+///
+/// It also keeps the alarms that start missions up to date, see
+/// start_alarm_scheduler.dart.
 class SessionNotifications with WidgetsBindingObserver {
   SessionNotifications(this.app, this.store);
 
@@ -230,10 +252,13 @@ class SessionNotifications with WidgetsBindingObserver {
   AndroidFlutterLocalNotificationsPlugin? _android;
   Timer? _timer;
   bool _running = false;
-  bool _askedPermission = false;
   bool _serviceStarted = false;
   String _scheduledFor = '';
   String? _lastError;
+  static const _window = MethodChannel('ontimequest/window');
+
+  /// The start alarms as last handed to the system.
+  String _startPlan = '';
 
   /// Alarm (re)scheduling runs one at a time, in order.
   Future<void> _chain = Future.value();
@@ -259,11 +284,61 @@ class SessionNotifications with WidgetsBindingObserver {
         await _android?.deleteNotificationChannel(channelId: old);
       }
       await _android?.createNotificationChannel(_alertChannel);
+      await _android?.createNotificationChannel(startAlarmChannel);
+      await _android?.createNotificationChannel(startSoonChannel);
     });
     WidgetsBinding.instance.addObserver(this);
     app.addListener(_sync);
+    app.addListener(syncStartAlarms);
     await _drainQueue();
+    // The app was closed and a start alarm opened it.
+    await _guard('launch', () async {
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      final r = launch?.notificationResponse;
+      if (launch?.didNotificationLaunchApp == true &&
+          r != null &&
+          parseStartPayload(r.payload) != null) {
+        _onResponse(r);
+      }
+    });
     _sync();
+    // Force: a force stop drops alarms without telling the app.
+    syncStartAlarms(force: true);
+  }
+
+  /// Hands the current start alarms to the system. Cheap when nothing
+  /// changed, so it can follow every state change.
+  void syncStartAlarms({bool force = false}) {
+    if (!_supported) return;
+    final missions = app.missionsForAlarms;
+    final snoozes = store.loadSnoozes();
+    final session = app.session;
+    final now = app.now();
+    final plan = [
+      for (final a in planStartAlarms(
+        missions,
+        now,
+        snoozes: snoozes,
+        session: session,
+      ))
+        a.payload,
+      ...liveStartNoticeIds(missions, now, snoozes: snoozes, session: session),
+    ].join('\n');
+    if (!force && plan == _startPlan) return;
+    _startPlan = plan;
+    _chain = _chain.then(
+      (_) => _guard('start alarms', () async {
+        await armStartAlarms(
+          _plugin,
+          missions: missions,
+          snoozes: snoozes,
+          session: session,
+          now: now,
+          exact: await _android?.canScheduleExactNotifications() ?? false,
+          force: force,
+        );
+      }),
+    );
   }
 
   Future<void> _guard(String what, Future<void> Function() f) async {
@@ -277,6 +352,15 @@ class SessionNotifications with WidgetsBindingObserver {
 
   void _onResponse(NotificationResponse r) {
     final id = r.actionId;
+    final start = parseStartPayload(r.payload);
+    if (start != null) {
+      if (id == actionStart) {
+        app.startFromAlarm(start.missionId);
+      } else if (start.loud) {
+        app.showStartAlarm(start.missionId);
+      }
+      return;
+    }
     if (id == _actionDone || id == _actionPlus5) {
       app.applyNotificationAction(
         QueuedAction(id!, r.payload ?? '', DateTime.now()),
@@ -293,7 +377,14 @@ class SessionNotifications with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_drainQueue().then((_) => _sync()));
+      unawaited(
+        // Reads what the notification buttons saved in the meantime.
+        store.reload().then((_) => _drainQueue()).then((_) {
+          _sync();
+          syncStartAlarms(force: true);
+          app.storeReloaded();
+        }),
+      );
     }
   }
 
@@ -307,7 +398,8 @@ class SessionNotifications with WidgetsBindingObserver {
     }
     if (!_running) {
       _running = true;
-      unawaited(_askPermissionsOnce());
+      unawaited(askPermissionsOnce());
+      unawaited(_missionRunning(true));
       _timer = Timer.periodic(const Duration(seconds: 10), (_) async {
         await _drainQueue();
         _sync();
@@ -334,27 +426,59 @@ class SessionNotifications with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _askPermissionsOnce() async {
-    if (_askedPermission) return;
-    _askedPermission = true;
-    await requestPermissions();
+  /// Lets the countdown stay over the lock screen while a mission runs.
+  Future<void> _missionRunning(bool v) =>
+      _guard('window', () => _window.invokeMethod<void>('missionRunning', v));
+
+  /// The first time a mission is saved (or started). Later the Today
+  /// screen shows what is missing, instead of asking again and again.
+  Future<void> askPermissionsOnce() async {
+    if (!_supported || store.askedForAlarms) return;
+    await store.setAskedForAlarms();
+    await requestPermissions(openSettings: false);
   }
 
-  /// Asks for what the alerts need: posting notifications and exact
-  /// alarms (the latter opens a system screen, only if not granted).
-  Future<void> requestPermissions() async {
+  /// Asks for what the alerts need: posting notifications, exact alarms
+  /// and the full-screen alarm (the last two open a system screen, only if
+  /// not granted). [openSettings]: if notifications stay refused, open
+  /// their settings, because Android stops showing the question.
+  Future<void> requestPermissions({bool openSettings = true}) async {
     if (!_supported) return;
     await _guard('permissions', () async {
       final granted = await _android?.requestNotificationsPermission();
-      if (granted == false) await _android?.openAppNotificationSettings();
+      if (granted == false) {
+        if (openSettings) await _android?.openAppNotificationSettings();
+        return; // one settings screen at a time
+      }
       if (await _android?.canScheduleExactNotifications() == false) {
         await _android?.requestExactAlarmsPermission();
+      } else if (openSettings && !await _canShowFullScreen()) {
+        await _android?.requestFullScreenIntentPermission();
       }
     });
+    app.storeReloaded(); // refreshes the banner on Today
     // Alarms may have been scheduled inexact before the grant.
     _scheduledFor = '';
     final s = app.session;
     if (s != null && !s.finished) _schedule(s);
+    syncStartAlarms(force: true);
+  }
+
+  Future<bool> _canShowFullScreen() async {
+    try {
+      return await _window.invokeMethod<bool>('canShowFullScreen') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Notifications are on, and the start alarm's own channel too.
+  Future<bool> _alarmsAudible() async {
+    if (await _android?.areNotificationsEnabled() != true) return false;
+    final channels = await _android?.getNotificationChannels() ?? const [];
+    return !channels.any(
+      (c) => c.id == startAlarmChannel.id && c.importance == Importance.none,
+    );
   }
 
   Future<AlertStatus> status() async {
@@ -367,8 +491,9 @@ class SessionNotifications with WidgetsBindingObserver {
     }
     return AlertStatus(
       supported: true,
-      notifications: await _android?.areNotificationsEnabled() ?? false,
+      notifications: await _alarmsAudible(),
       exactAlarms: await _android?.canScheduleExactNotifications() ?? false,
+      fullScreen: await _canShowFullScreen(),
       lastError: _lastError,
     );
   }
@@ -439,6 +564,7 @@ class SessionNotifications with WidgetsBindingObserver {
 
   Future<void> _stop() async {
     _running = false;
+    unawaited(_missionRunning(false));
     _scheduledFor = '';
     _timer?.cancel();
     _timer = null;

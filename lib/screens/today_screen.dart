@@ -8,6 +8,7 @@ import '../logic/format.dart';
 import '../models/mission.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
+import '../widgets/alert_check.dart';
 import '../widgets/sound_sheet.dart';
 import '../widgets/ui.dart';
 import 'countdown_screen.dart';
@@ -66,6 +67,7 @@ class _TodayScreenState extends State<TodayScreen> {
             ],
           ),
         ),
+        const AlarmBanner(),
         if (!app.minimal) ...[
           const SizedBox(height: 12),
           CompanionRoom(
@@ -209,6 +211,7 @@ class _NextCard extends StatelessWidget {
       mission.startAt.subtract(const Duration(minutes: 1)),
     );
     final leave = _leaveAt(mission);
+    final snoozed = app.snoozedUntil(mission);
     return AppCard(
       borderColor: Palette.gold.withValues(alpha: 0.4),
       onTap: () => MissionEditScreen.open(context, mission: mission),
@@ -222,7 +225,9 @@ class _NextCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      mission.startAt.isAfter(now)
+                      snoozed != null
+                          ? 'Drzemka do ${hhmm(snoozed)}'
+                          : mission.startAt.isAfter(now)
                           ? 'Następne ${relative(mission.startAt, now)} · ${dayLabel(mission.day, now)}'
                           : 'Pora ruszać!',
                       style: ts(

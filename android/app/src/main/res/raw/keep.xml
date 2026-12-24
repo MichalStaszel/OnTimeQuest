@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the alert sound in release builds: it is only referenced by name
+<!-- Keep the alert sounds in release builds: they are only referenced by name
      from Dart, so resource shrinking would otherwise drop it. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/block_end" />
+    tools:keep="@raw/block_end,@raw/start_alarm" />

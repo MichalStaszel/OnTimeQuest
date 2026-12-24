@@ -45,7 +45,10 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
   mission with its start time and "start now" (+20 if early), and later today.
 - **Plan:** missions grouped by day. **New mission:** goal, arrival time,
   today/tomorrow/date, "use a set", blocks planned backwards (drag, swipe to
-  delete, tap for minutes), a "zwykle 32" hint from history, and start + alarm.
+  delete, tap for minutes), a "zwykle 32" hint from history, the start and
+  the reminder 10 min before it.
+- **Start alarm:** rings when it is time to start, also with the screen
+  locked, the phone asleep or the app closed. See "Start alarm" below.
 - **Blocks & sets:** a library with a bottom sheet for icon, minutes, the
   history hint ("Ustaw 32", +15), and toggles (sound, allow +5).
 - **Countdown:** a full-screen pixel street for the time of day
@@ -70,13 +73,46 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
 
 ## Not done yet
 
-- The alarm that starts a mission (before you open the app). In-app sounds
-  and the narrator only play while the countdown screen is open; in the
-  background you get the notification reminders instead.
+- In-app sounds and the narrator only play while the countdown screen is
+  open; in the background you get the notification reminders instead.
 - Location-based arrival (it is a button for now).
 - Real art: everything is placeholder pixel art drawn in code (`lib/art/`).
   This will be swapped for an AI-generated set later.
 - Rudi the fox, more scenes and items, recurring missions.
+
+## Start alarm (Android)
+
+1. 10 min before the start: an ordinary "Za 10 min zaczynasz: …".
+2. At the start: a loud alarm (own channel "Alarm startu", alarm volume,
+   vibration, looping for a minute). On a locked phone it opens
+   full screen with **Zaczynam** and **Za 5 min**; the snooze says what it
+   costs ("Będziesz ok. 12:05, 5 min po czasie").
+3. No reaction: again after 2 and 5 min, then it stops.
+
+How it is built:
+
+- `lib/logic/start_alarms.dart` is pure: missions + time → the exact list of
+  alarms, their stable ids (from 2^30 up, away from the ids of a running
+  mission) and the difference to what is already scheduled.
+- `lib/notifications/start_alarm_scheduler.dart` applies that difference with
+  flutter_local_notifications (`alarmClock` mode, which wakes the phone from
+  Doze). It runs after every change in the app and when the app opens.
+- `RearmReceiver.kt` runs the same Dart code without a screen after a
+  restart, an app update, or a time or time zone change. It replaces the
+  plugin's boot receiver, which would ring everything missed while the phone
+  was off and does not react to time zones.
+- Alarms are scheduled 14 days ahead.
+- `MainActivity` may show over the lock screen. When the display goes off
+  and no mission is running, the app steps back so it does not cover the
+  lock screen.
+
+Limits set by Android: after a restart alarms come back once the phone has
+been unlocked for the first time; "Force stop" in system settings removes
+them until the app is opened again. Google Play will need a declaration for
+`USE_FULL_SCREEN_INTENT` and `USE_EXACT_ALARM` (alarm app).
+
+Permissions are asked for when the first mission is saved. If something is
+missing, Dziś shows a red card with a button to the settings.
 
 ## Notifications (Android)
 
@@ -96,7 +132,7 @@ While a mission runs (`lib/notifications/`):
   press on an old notification (for a block that is already done) is
   ignored.
 
-Permissions: notifications (asked when the first mission starts),
+Permissions: notifications,
 `USE_EXACT_ALARM`, `FOREGROUND_SERVICE_SPECIAL_USE`. Both the special-use
 service and exact alarms need a short justification on Google Play later.
 
@@ -125,12 +161,14 @@ lib/
   art/                    sprites, pixel canvas (dither, glow, clouds), scenes
   models/                 Block/BlockSet, Mission/PlanStep, RunSession,
                           CompanionState + stages + shop, history
-  logic/                  planner (backwards, learning, streak), rewards, format
+  logic/                  planner (backwards, learning, streak), start alarms,
+                          rewards, format
   audio/                  cue tracker, jingles, voice lines, sound player
-  notifications/          ongoing progress notification, reminders, buttons
+  notifications/          start alarm, ongoing progress notification,
+                          reminders, buttons
   data/                   LocalStore (shared_preferences JSON) + starter data
   state/app_state.dart    the one ChangeNotifier screens talk to
-  screens/                onboarding, today, missions, mission editor, blocks,
+  screens/                onboarding, today, start alarm, missions, mission editor, blocks,
                           set editor, countdown, reward, companion, progress
 test/                     planner + rewards, app state, full-flow widget tests
 assets/fonts/             Lexend, VT323 (SIL OFL)

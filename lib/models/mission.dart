@@ -91,6 +91,16 @@ class Mission {
 
   DateTime get startAt => arriveAt.subtract(Duration(minutes: totalMinutes));
 
+  Mission withId(String id) => Mission(
+    id: id,
+    title: title,
+    day: day,
+    arriveHour: arriveHour,
+    arriveMinute: arriveMinute,
+    steps: steps,
+    setName: setName,
+  );
+
   Mission copyWith({
     String? title,
     DateTime? day,

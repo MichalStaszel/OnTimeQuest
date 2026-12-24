@@ -7,6 +7,7 @@ import 'countdown_screen.dart';
 import 'missions_screen.dart';
 import 'onboarding_screen.dart';
 import 'progress_screen.dart';
+import 'start_alarm_screen.dart';
 import 'today_screen.dart';
 
 /// Onboarding until a companion is picked, then the four tabs:
@@ -26,9 +27,36 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   void _select(int i) => HomeShell.tab.value = i;
 
+  late final AppState _app;
+
+  /// A start alarm opened the app: show it on top of whatever was open.
+  void _onAlarm() {
+    final id = _app.alarmRequest.value;
+    if (id == null || !mounted) return;
+    _app.alarmRequest.value = null;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    StartAlarmScreen.open(context, id);
+  }
+
+  void _onCountdown() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    CountdownScreen.open(context);
+  }
+
+  @override
+  void dispose() {
+    _app.alarmRequest.removeListener(_onAlarm);
+    _app.countdownRequest.removeListener(_onCountdown);
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _app = context.read<AppState>();
+    _app.alarmRequest.addListener(_onAlarm);
+    _app.countdownRequest.addListener(_onCountdown);
     // A game was running when the app was closed: jump straight back in.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final app = context.read<AppState>();
