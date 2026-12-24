@@ -1,112 +1,57 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/scene_view.dart';
-import '../art/scenes.dart';
-import '../art/sprites.dart';
+import '../art/companion_art.dart';
+import '../art/companion_view.dart';
+import '../art/room_view.dart';
 import '../logic/format.dart';
 import '../models/mission.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
+import '../theme/time_tone.dart';
 import '../widgets/alert_check.dart';
 import '../widgets/sound_sheet.dart';
 import '../widgets/ui.dart';
 import 'countdown_screen.dart';
 import 'home_shell.dart';
 import 'mission_edit_screen.dart';
-import '../art/companion_art.dart';
 
-/// Screen 02: the companion's room on top, one main action in the middle,
-/// the rest of the day below.
-class TodayScreen extends StatefulWidget {
+/// Screen 02: one thing first, the next mission and when to start it.
+/// The rest of the day and the companion are below.
+class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key});
 
   @override
-  State<TodayScreen> createState() => _TodayScreenState();
-}
-
-class _TodayScreenState extends State<TodayScreen> {
-  @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final c = app.companion;
-    final now = app.now();
     final next = app.nextMission;
     final running = app.session;
-    final greeting = now.hour < 5 || now.hour >= 18
-        ? 'Dobry wieczór'
-        : 'Dzień dobry';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        Gap.screen,
+        Gap.xs,
+        Gap.screen,
+        Gap.xl,
+      ),
       children: [
-        ScreenTitle(
-          c.userName.isEmpty ? greeting : '$greeting, ${c.userName}',
-          over: longDate(now),
-          trailing: Row(
-            children: [
-              if (!app.minimal) ...[
-                Pill(
-                  text: pts(c.coins),
-                  sprite: Sprites.coin,
-                  color: Palette.gold,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Pill(text: '${app.streak}', sprite: Sprites.flame),
-              IconButton(
-                tooltip: 'Ustawienia',
-                visualDensity: VisualDensity.compact,
-                onPressed: () => showSettingsSheet(context),
-                icon: const Icon(
-                  Icons.settings_outlined,
-                  color: Palette.muted,
-                  size: 22,
-                ),
+        Row(
+          children: [
+            const SizedBox(width: Gap.xs),
+            Expanded(
+              child: Text(
+                [_greeting(app), longDate(app.now())].join('\n'),
+                style: AppText.label(),
               ),
-            ],
-          ),
+            ),
+            IconButton(
+              tooltip: 'Ustawienia',
+              onPressed: () => showSettingsSheet(context),
+              icon: const Icon(Icons.settings_outlined, color: Palette.muted),
+            ),
+          ],
         ),
         const AlarmBanner(),
-        if (!app.minimal) ...[
-          const SizedBox(height: 12),
-          CompanionRoom(
-            bubble: running != null
-                ? 'Misja w toku: ${running.title}. Wracamy?'
-                : next == null
-                ? 'Nic dziś nie mamy. Zaplanujemy coś?'
-                : '${next.title} o ${hhmm(next.arriveAt)}. Startujemy o ${hhmm(next.startAt)}?',
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Meter(
-                  label: 'Najedzony',
-                  value: app.fullness,
-                  color: Palette.gold,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Meter(
-                  label: 'Humor',
-                  value: app.mood,
-                  color: Palette.teal,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Meter(
-                  label: 'Do nagrody',
-                  value: app.unlockProgress,
-                  color: Palette.lilac,
-                ),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 14),
         if (running != null)
           _RunningCard(
             title: running.title,
@@ -115,26 +60,21 @@ class _TodayScreenState extends State<TodayScreen> {
         else if (next != null)
           _NextCard(mission: next)
         else
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Brak zaplanowanych misji',
-                  style: ts(size: 15, weight: 600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Podaj, gdzie i na kiedy musisz być, a policzę, kiedy zacząć.',
-                  style: ts(size: 13, color: Palette.muted),
-                ),
-                const SizedBox(height: 10),
-                AppButton(
-                  'Nowa misja',
-                  onPressed: () => MissionEditScreen.open(context),
-                ),
-              ],
-            ),
+          _MainCard(
+            children: [
+              Text('Brak zaplanowanych misji', style: AppText.heading()),
+              const SizedBox(height: Gap.s),
+              Text(
+                'Podaj, gdzie i na kiedy musisz być, a policzę, kiedy zacząć.',
+                style: AppText.body(Palette.muted),
+              ),
+              const SizedBox(height: Gap.l),
+              AppButton(
+                'Nowa misja',
+                big: true,
+                onPressed: () => MissionEditScreen.open(context),
+              ),
+            ],
           ),
         if (app.laterToday.isNotEmpty) ...[
           const SectionLabel('Później dziś'),
@@ -146,59 +86,165 @@ class _TodayScreenState extends State<TodayScreen> {
                   ? null
                   : () => skipWithUndo(context, m),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Gap.s),
           ],
         ],
+        const SizedBox(height: Gap.xl),
+        if (app.minimal)
+          Text(
+            'Seria: ${daysWord(app.streak)}',
+            textAlign: TextAlign.center,
+            style: AppText.label(),
+          )
+        else
+          const _CompanionStrip(),
       ],
     );
   }
 }
 
-/// The room scene with the companion as it is now (stage, hat, room items).
-class CompanionRoom extends StatelessWidget {
-  const CompanionRoom({super.key, this.bubble, this.feast = false, this.look});
+String _greeting(AppState app) {
+  final h = app.now().hour;
+  final hello = h < 5 || h >= 18 ? 'Dobry wieczór' : 'Dzień dobry';
+  final name = app.companion.userName;
+  return name.isEmpty ? hello : '$hello, $name';
+}
 
-  final String? bubble;
-  final bool feast;
-
-  /// Defaults to the companion as it is now.
-  final CompanionLook? look;
+/// The companion on Today: small, with its meters beside it.
+class _CompanionStrip extends StatelessWidget {
+  const _CompanionStrip();
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final c = app.companion;
-    final opt = RoomOptions(
-      seed: 3,
-      plant: c.owned.contains('plant'),
-      lamp: c.owned.contains('lamp'),
-      bowl: c.foodCount > 0,
-      feast: feast,
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Palette.line),
-        ),
-        child: Stack(
+    return InkWell(
+      onTap: showCompanionTab,
+      borderRadius: BorderRadius.circular(Radii.m),
+      child: Padding(
+        padding: const EdgeInsets.all(Gap.xs),
+        child: Row(
           children: [
-            SceneView(
-              sceneKey: opt.key,
-              draw: () => drawRoom(opt),
-              sceneSize: roomSize,
-              anchor: roomAnchor,
-              look: look ?? app.look,
+            CompanionView(
+              look: app.look,
+              mood: restingMood(app),
+              label: app.species.name,
             ),
-            if (bubble != null)
-              Positioned(left: 10, top: 10, child: Bubble(bubble!)),
+            const SizedBox(width: Gap.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: Gap.m,
+                    children: [
+                      Text(
+                        'Seria: ${daysWord(app.streak)}',
+                        style: AppText.label(Palette.text),
+                      ),
+                      Text(
+                        '${pts(app.companion.coins)} punktów',
+                        style: AppText.label(Palette.text),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Gap.s),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Meter(
+                          label: 'Najedzony',
+                          value: app.fullness,
+                          color: Palette.apricot,
+                        ),
+                      ),
+                      const SizedBox(width: Gap.m),
+                      Expanded(
+                        child: Meter(
+                          label: 'Humor',
+                          value: app.mood,
+                          color: Palette.accent,
+                        ),
+                      ),
+                      const SizedBox(width: Gap.m),
+                      Expanded(
+                        child: Meter(
+                          label: 'Do nagrody',
+                          value: app.unlockProgress,
+                          color: Palette.lilac,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Asleep at night, otherwise content.
+CompanionMood restingMood(AppState app) {
+  final h = app.now().hour;
+  return h >= 22 || h < 6 ? CompanionMood.sleep : CompanionMood.calm;
+}
+
+/// The room with the companion as it is now (stage, hat, bought items).
+class CompanionRoom extends StatelessWidget {
+  const CompanionRoom({super.key, this.feast = false, this.look, this.mood});
+
+  final bool feast;
+
+  /// Defaults to the companion as it is now.
+  final CompanionLook? look;
+  final CompanionMood? mood;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final c = app.companion;
+    return RoomView(
+      look: look ?? app.look,
+      mood: mood ?? restingMood(app),
+      label: app.species.name,
+      items: RoomItems(
+        plant: c.owned.contains('plant'),
+        lamp: c.owned.contains('lamp'),
+        food: c.foodCount > 0,
+        feast: feast,
+      ),
+    );
+  }
+}
+
+/// The one white card that Today is about.
+class _MainCard extends StatelessWidget {
+  const _MainCard({required this.children, this.onTap});
+
+  final List<Widget> children;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      borderRadius: BorderRadius.all(Radius.circular(Radii.l)),
+      boxShadow: [
+        BoxShadow(color: Palette.shadow, blurRadius: 24, offset: Offset(0, 6)),
+      ],
+    ),
+    child: AppCard(
+      radius: Radii.l,
+      padding: const EdgeInsets.all(Gap.xl),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
 }
 
 class _NextCard extends StatelessWidget {
@@ -213,78 +259,70 @@ class _NextCard extends StatelessWidget {
     final early = now.isBefore(
       mission.startAt.subtract(const Duration(minutes: 1)),
     );
-    final leave = _leaveAt(mission);
     final snoozed = app.snoozedUntil(mission);
-    return AppCard(
-      borderColor: Palette.gold.withValues(alpha: 0.4),
+    final ahead = mission.startAt.isAfter(now);
+    final day = dayLabel(mission.startAt, now);
+    return _MainCard(
       onTap: () => MissionEditScreen.open(context, mission: mission),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      snoozed != null
-                          ? 'Drzemka do ${hhmm(snoozed)}'
-                          : mission.startAt.isAfter(now)
-                          ? 'Następne ${relative(mission.startAt, now)} · ${dayLabel(mission.day, now)}'
-                          : 'Pora ruszać!',
-                      style: ts(
-                        size: 12,
-                        color: mission.startAt.isAfter(now)
-                            ? Palette.muted
-                            : Palette.rose,
-                      ),
-                    ),
-                    Text(
-                      '${mission.title} · bądź o ${hhmm(mission.arriveAt)}',
-                      style: ts(size: 15, weight: 600),
-                    ),
-                    Text(
-                      [
-                        'start ${hhmm(mission.startAt)}',
-                        blocksWord(mission.steps.length),
-                        if (leave != null) 'wyjście ${hhmm(leave)}',
-                      ].join(' · '),
-                      style: ts(size: 12, color: Palette.muted),
-                    ),
-                  ],
-                ),
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Gap.s,
+          runSpacing: Gap.xs,
+          children: [
+            Text('Następna misja', style: AppText.label()),
+            if (snoozed != null)
+              Pill(text: 'Drzemka do ${hhmm(snoozed)}')
+            else if (ahead)
+              Pill(
+                text: day == 'dziś'
+                    ? relative(mission.startAt, now)
+                    : '$day, ${relative(mission.startAt, now)}',
+              )
+            else
+              Pill(
+                text: 'Pora ruszać!',
+                color: TimeTone.over.accent,
+                background: TimeTone.over.track,
               ),
-              Text(
-                hhmm(mission.startAt),
-                style: numStyle(40, color: Palette.gold),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          AppButton(
-            early
-                ? 'Zacznij teraz · +20 za wcześniejszy start'
-                : 'Zacznij teraz',
-            size: 14,
-            onPressed: mission.steps.isEmpty
-                ? null
-                : () {
-                    app.startSession(mission);
-                    CountdownScreen.open(context);
-                  },
-          ),
-          if (mission.seriesId != null)
-            TextButton(
-              onPressed: () => skipWithUndo(context, mission),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text(
-                'Pomiń ${dayLabel(mission.startAt, now)}',
-                style: ts(size: 14, weight: 500, color: Palette.muted),
-              ),
+          ],
+        ),
+        const SizedBox(height: Gap.s),
+        Text(mission.title, style: AppText.title()),
+        const SizedBox(height: Gap.l),
+        Text('zacznij o', style: AppText.strong(Palette.accent)),
+        BigTime(hhmm(mission.startAt)),
+        Text(
+          'żeby być na miejscu o ${hhmm(mission.arriveAt)}',
+          style: AppText.body(),
+        ),
+        const SizedBox(height: Gap.screen),
+        AppButton(
+          'Zacznij teraz',
+          big: true,
+          onPressed: mission.steps.isEmpty
+              ? null
+              : () {
+                  app.startSession(mission);
+                  CountdownScreen.open(context);
+                },
+        ),
+        if (early && !app.minimal)
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.s),
+            child: Text(
+              '+20 punktów za wcześniejszy start',
+              textAlign: TextAlign.center,
+              style: AppText.label(),
             ),
-        ],
-      ),
+          ),
+        if (mission.seriesId != null)
+          TextButton(
+            onPressed: () => skipWithUndo(context, mission),
+            child: Text('Pomiń $day', style: AppText.strong(Palette.muted)),
+          ),
+      ],
     );
   }
 }
@@ -307,15 +345,6 @@ void skipWithUndo(BuildContext context, Mission m) {
     );
 }
 
-DateTime? _leaveAt(Mission m) {
-  var t = m.arriveAt;
-  for (final s in m.steps.reversed) {
-    t = t.subtract(Duration(minutes: s.minutes));
-    if (s.icon == 'bus') return t;
-  }
-  return null;
-}
-
 class _RunningCard extends StatelessWidget {
   const _RunningCard({required this.title, required this.onOpen});
 
@@ -323,27 +352,18 @@ class _RunningCard extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      borderColor: Palette.teal.withValues(alpha: 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Misja w toku', style: ts(size: 12, color: Palette.teal)),
-          Text(title, style: ts(size: 15, weight: 600)),
-          const SizedBox(height: 10),
-          AppButton(
-            'Wróć do odliczania',
-            tone: ButtonTone.teal,
-            onPressed: onOpen,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _MainCard(
+    children: [
+      Text('Misja w toku', style: AppText.strong(Palette.accent)),
+      const SizedBox(height: Gap.xs),
+      Text(title, style: AppText.title()),
+      const SizedBox(height: Gap.l),
+      AppButton('Wróć do odliczania', big: true, onPressed: onOpen),
+    ],
+  );
 }
 
-/// A mission row: time, title, details, icon of its first block.
+/// A mission row: start time, title, details.
 class MissionTile extends StatelessWidget {
   const MissionTile({
     super.key,
@@ -366,25 +386,17 @@ class MissionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      radius: 12,
       child: Row(
         children: [
-          SizedBox(
-            width: 52,
-            child: Text(
-              hhmm(mission.startAt),
-              style: numStyle(24, color: Palette.gold),
-            ),
-          ),
-          const SizedBox(width: 8),
+          Text(hhmm(mission.startAt), style: AppText.numberM()),
+          const SizedBox(width: Gap.l),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   mission.title.isEmpty ? 'Bez nazwy' : mission.title,
-                  style: ts(size: 14.5, weight: 600),
+                  style: AppText.strong(),
                 ),
                 Text(
                   details ??
@@ -395,7 +407,7 @@ class MissionTile extends StatelessWidget {
                         else
                           blocksWord(mission.steps.length),
                       ].join(' · '),
-                  style: ts(size: 12, color: Palette.muted),
+                  style: AppText.label(),
                 ),
               ],
             ),
@@ -405,9 +417,7 @@ class MissionTile extends StatelessWidget {
               tooltip: 'Pomiń dziś',
               onPressed: onSkip,
               icon: const Icon(Icons.event_busy, color: Palette.muted),
-            )
-          else if (mission.steps.isNotEmpty)
-            SpriteBox(Sprites.forIcon(mission.steps.last.icon), size: 30),
+            ),
         ],
       ),
     );

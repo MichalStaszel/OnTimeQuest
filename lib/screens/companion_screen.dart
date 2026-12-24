@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/scenes.dart';
-import '../art/sprites.dart';
+import '../art/block_icon.dart';
+import '../art/companion_art.dart';
 import '../models/companion.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/ui.dart';
 import 'today_screen.dart';
-import '../art/companion_art.dart';
 
 /// Screen 07: the companion's room, feeding, evolution path and shop.
 class CompanionScreen extends StatelessWidget {
@@ -23,18 +22,14 @@ class CompanionScreen extends StatelessWidget {
     final next = nextUnlock(sp, app.onTimeCount);
     final apples = c.food['apple'] ?? 0, cookies = c.food['cookie'] ?? 0;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(Gap.screen, Gap.m, Gap.screen, Gap.xl),
       children: [
         ScreenTitle(
           sp.stages[stage].name == sp.name
               ? sp.name
               : '${sp.name} · ${sp.stages[stage].name}',
           over: 'Etap ${stage + 1} z ${sp.stages.length}',
-          trailing: Pill(
-            text: pts(c.coins),
-            sprite: Sprites.coin,
-            color: Palette.gold,
-          ),
+          trailing: Pill(text: '${pts(c.coins)} pkt'),
         ),
         const SizedBox(height: 12),
         const CompanionRoom(),
@@ -45,25 +40,17 @@ class CompanionScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Następna nagroda: ${next.name}',
-                  style: ts(size: 12.5, color: Palette.muted),
+                  style: AppText.label(),
                 ),
               ),
               Text(
                 '${app.onTimeCount} / ${next.needed} na czas',
-                style: ts(size: 12.5, color: Palette.muted),
+                style: AppText.label(),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: app.unlockProgress,
-              minHeight: 6,
-              color: Palette.lilac,
-              backgroundColor: Palette.tabs,
-            ),
-          ),
+          ProgressBar(app.unlockProgress, color: Palette.lilac),
         ],
         const SizedBox(height: 12),
         Row(
@@ -72,7 +59,7 @@ class CompanionScreen extends StatelessWidget {
               child: Meter(
                 label: 'Najedzony',
                 value: app.fullness,
-                color: Palette.gold,
+                color: Palette.apricot,
               ),
             ),
             const SizedBox(width: 12),
@@ -80,7 +67,7 @@ class CompanionScreen extends StatelessWidget {
               child: Meter(
                 label: 'Humor',
                 value: app.mood,
-                color: Palette.teal,
+                color: Palette.accent,
               ),
             ),
           ],
@@ -90,20 +77,18 @@ class CompanionScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
           child: Row(
             children: [
-              const SpriteBox(Sprites.apple, size: 20),
-              Text(' × $apples', style: numStyle(22)),
+              const ItemIcon('apple', size: 20),
+              Text(' $apples', style: AppText.numberM()),
               const SizedBox(width: 12),
-              const SpriteBox(Sprites.cookie, size: 20),
-              Text(' × $cookies', style: numStyle(22)),
+              const ItemIcon('cookie', size: 20),
+              Text(' $cookies', style: AppText.numberM()),
               const Spacer(),
               TextButton(
                 onPressed: apples + cookies == 0 ? null : () => app.feed(),
                 child: Text(
                   'Nakarm',
-                  style: ts(
-                    size: 14,
-                    weight: 600,
-                    color: apples + cookies == 0 ? Palette.faint : Palette.gold,
+                  style: AppText.strong(
+                    apples + cookies == 0 ? Palette.muted : Palette.accent,
                   ),
                 ),
               ),
@@ -115,30 +100,27 @@ class CompanionScreen extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               'Jedzenie dostajesz za etapy skończone w czasie i za dotarcie na czas.',
-              style: ts(size: 12, color: Palette.faint),
+              style: AppText.label(),
             ),
           ),
         const SectionLabel('Ewolucja'),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < stages.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
+              if (i > 0) const SizedBox(width: Gap.s),
               Expanded(
-                child: _EvoSlot(
-                  index: i,
-                  current: stage,
-                  onTime: app.onTimeCount,
-                  species: sp,
-                ),
+                child: _EvoSlot(index: i, current: stage, species: sp),
               ),
             ],
           ],
         ),
         const SectionLabel('Nagrody za punktualność'),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < perks.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
+              if (i > 0) const SizedBox(width: Gap.s),
               Expanded(
                 child: _PerkSlot(
                   index: i,
@@ -151,15 +133,12 @@ class CompanionScreen extends StatelessWidget {
         ),
         SectionLabel(
           'Sklep',
-          trailing: Text(
-            'punkty: ${pts(c.coins)}',
-            style: ts(size: 12, color: Palette.muted),
-          ),
+          trailing: Text('punkty: ${pts(c.coins)}', style: AppText.label()),
         ),
         Row(
           children: [
             for (var i = 0; i < shopItems.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
+              if (i > 0) const SizedBox(width: Gap.s),
               Expanded(child: _ShopTile(item: shopItems[i])),
             ],
           ],
@@ -171,7 +150,10 @@ class CompanionScreen extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               value: c.wearingHat,
               onChanged: (_) => app.toggleHat(),
-              title: Text('${sp.name} nosi czapkę', style: ts(size: 13.5)),
+              title: Text(
+                '${sp.name} nosi czapkę',
+                style: AppText.label(Palette.text),
+              ),
             ),
           ),
         const SizedBox(height: 8),
@@ -187,7 +169,7 @@ class CompanionScreen extends StatelessWidget {
             sp.id == 'car'
                 ? 'Zamień na Tiko (postęp zostaje)'
                 : 'Zamień na auto Kaszlak (postęp zostaje)',
-            style: ts(size: 13),
+            style: AppText.label(Palette.text),
           ),
         ),
       ],
@@ -195,7 +177,52 @@ class CompanionScreen extends StatelessWidget {
   }
 }
 
-/// One perk: preview when unlocked, silhouette and "N×" when not.
+/// A square with a picture and a short name under it.
+class _Slot extends StatelessWidget {
+  const _Slot({
+    required this.child,
+    required this.label,
+    this.marked = false,
+    this.dim = false,
+  });
+
+  final Widget child;
+  final String label;
+  final bool marked;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      AspectRatio(
+        aspectRatio: 1,
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: dim ? Palette.bar : Palette.card,
+            borderRadius: BorderRadius.circular(Radii.s),
+            border: Border.all(
+              color: marked ? Palette.accent : Palette.line,
+              width: marked ? 2 : 1,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+      const SizedBox(height: Gap.xs),
+      // A long single word shrinks instead of breaking in the middle.
+      if (label.contains(' '))
+        Text(label, style: AppText.caption(), textAlign: TextAlign.center)
+      else
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, style: AppText.caption()),
+        ),
+    ],
+  );
+}
+
+/// One perk: how it looks when unlocked, a flat shape when not.
 class _PerkSlot extends StatelessWidget {
   const _PerkSlot({
     required this.index,
@@ -210,37 +237,18 @@ class _PerkSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final perk = perks[index];
-    final sprite = switch (perk.id) {
-      'sparkles' => Sprites.sparkle,
-      'glow' => Sprites.flame,
-      _ => composeCompanion(
-        CompanionLook(species: species.id, stage: 1, perks: {perk.id}),
+    return _Slot(
+      dim: !unlocked,
+      label: unlocked
+          ? species.perkNames[index]
+          : '${perk.onTimeNeeded}× na czas',
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: CompanionPainter(
+          CompanionLook(species: species.id, stage: 2, perks: {perk.id}),
+          silhouette: !unlocked,
+        ),
       ),
-    };
-    return Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: Container(
-            decoration: BoxDecoration(
-              color: unlocked
-                  ? Palette.gold.withValues(alpha: 0.1)
-                  : Palette.card2,
-              borderRadius: BorderRadius.circular(10),
-              border: unlocked ? Border.all(color: Palette.gold) : null,
-            ),
-            child: Center(
-              child: SpriteBox(sprite, size: 36, silhouette: !unlocked),
-            ),
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          unlocked ? species.perkNames[index] : '${perk.onTimeNeeded}× na czas',
-          style: ts(size: 10.5, color: Palette.muted),
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
     );
   }
 }
@@ -249,13 +257,11 @@ class _EvoSlot extends StatelessWidget {
   const _EvoSlot({
     required this.index,
     required this.current,
-    required this.onTime,
     required this.species,
   });
 
   final int index;
   final int current;
-  final int onTime;
   final Species species;
 
   @override
@@ -263,42 +269,21 @@ class _EvoSlot extends StatelessWidget {
     final stages = species.stages;
     final s = stages[index];
     final unlocked = index <= current;
-    final isNow = index == current;
-    final label = unlocked
-        ? s.name
-        : (index == stages.length - 1 ? '?' : '${s.onTimeNeeded}×');
     return Tooltip(
       message: '${s.name}: ${s.description}',
-      child: Column(
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              decoration: BoxDecoration(
-                color: isNow
-                    ? Palette.gold.withValues(alpha: 0.1)
-                    : Palette.card2,
-                borderRadius: BorderRadius.circular(10),
-                border: isNow
-                    ? Border.all(color: Palette.gold, width: 1.5)
-                    : null,
-              ),
-              child: Center(
-                child: SpriteBox(
-                  companionSprite(index, species: species.id),
-                  size: 40,
-                  silhouette: !unlocked,
-                ),
-              ),
-            ),
+      child: _Slot(
+        marked: index == current,
+        dim: !unlocked,
+        label: unlocked
+            ? s.name
+            : (index == stages.length - 1 ? '?' : '${s.onTimeNeeded}×'),
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: CompanionPainter(
+            CompanionLook(species: species.id, stage: index),
+            silhouette: !unlocked,
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: ts(size: 10.5, color: Palette.muted),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -309,13 +294,6 @@ class _ShopTile extends StatelessWidget {
 
   final ShopItem item;
 
-  static const _sprites = {
-    'apple': Sprites.apple,
-    'hat': Sprites.hat,
-    'plant': Sprites.plant,
-    'lamp': Sprites.lamp,
-  };
-
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
@@ -323,7 +301,6 @@ class _ShopTile extends StatelessWidget {
         item.kind != ItemKind.food && app.companion.owned.contains(item.id);
     final affordable = app.companion.coins >= item.price;
     return AppCard(
-      radius: 11,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       onTap: owned
           ? null
@@ -343,11 +320,11 @@ class _ShopTile extends StatelessWidget {
             },
       child: Column(
         children: [
-          SpriteBox(_sprites[item.id]!, size: 26),
+          ItemIcon(item.id, size: 28),
           const SizedBox(height: 3),
           Text(
             item.name,
-            style: ts(size: 11, color: Palette.muted),
+            style: AppText.caption(),
             overflow: TextOverflow.ellipsis,
           ),
           Text(
@@ -356,11 +333,10 @@ class _ShopTile extends StatelessWidget {
                 : (item.kind == ItemKind.food
                       ? '${item.price} · ×${item.amount}'
                       : '${item.price}'),
-            style: numStyle(
-              17,
-              color: owned
-                  ? Palette.teal
-                  : (affordable ? Palette.gold : Palette.faint),
+            style: AppText.numberS(
+              owned
+                  ? Palette.accent
+                  : (affordable ? Palette.accent : Palette.muted),
             ),
           ),
         ],

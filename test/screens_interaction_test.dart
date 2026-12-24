@@ -24,16 +24,17 @@ void main() {
       await tapText(t, 'dziś');
       await tapText(t, 'Użyj zestawu');
       await tapText(t, 'Wyjście na siłownię');
-      expect(find.text('Pakowanie'), findsOneWidget);
 
       // minutes dialog on a step
       await tapText(t, 'Pakowanie');
       await t.tap(find.byIcon(Icons.add).last);
       await t.pump();
       await tapText(t, 'OK');
-      expect(find.text('6'), findsOneWidget);
+      expect(find.text('6 min'), findsOneWidget);
 
       // reorder by the handle
+      await t.ensureVisible(find.byIcon(Icons.drag_indicator).first);
+      await t.pumpAndSettle();
       final g = await t.startGesture(
         t.getCenter(find.byIcon(Icons.drag_indicator).first),
       );
@@ -91,7 +92,7 @@ void main() {
   testWidgets('countdown: +5 and abort; shop and progress tabs', (t) async {
     final clock = TestClock();
     final app = await bootApp(t, clock);
-    await tapText(t, 'Zacznij teraz · +20 za wcześniejszy start');
+    await tapText(t, 'Zacznij teraz');
     await tapText(t, '+5 min');
     expect(app.session!.extraMinutes, 5);
     await t.tap(find.byIcon(Icons.volume_up));
@@ -122,7 +123,7 @@ void main() {
   testWidgets('late arrival: honest late, then correcting it back', (t) async {
     final clock = TestClock();
     final app = await bootApp(t, clock);
-    await tapText(t, 'Zacznij teraz · +20 za wcześniejszy start');
+    await tapText(t, 'Zacznij teraz');
     for (var i = 0; i < 5; i++) {
       clock.now = clock.now.add(const Duration(minutes: 40));
       await tapText(t, 'Gotowe');

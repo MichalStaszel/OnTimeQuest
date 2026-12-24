@@ -275,19 +275,19 @@ void main() {
     await tapText(t, 'Cofnij');
     expect(app.nextMission!.day, DateTime(2026, 11, 26));
 
-    await tapText(t, 'Praca · bądź o 09:00');
+    await tapText(t, 'Praca');
     await t.enterText(find.byType(TextField), 'Biuro');
     await tapText(t, 'Zapisz');
     await tapText(t, 'Tylko tę (dziś)');
     expect(app.nextMission!.title, 'Biuro');
     expect(app.series.single.title, 'Praca');
 
-    await tapText(t, 'Biuro · bądź o 09:00');
+    await tapText(t, 'Biuro');
     await tapText(t, 'Zapisz');
     await tapText(t, 'Wszystkie');
     expect(app.series.single.title, 'Biuro');
 
-    await tapText(t, 'Biuro · bądź o 09:00');
+    await tapText(t, 'Biuro');
     await t.tap(find.byTooltip('Usuń misję'));
     await t.pumpAndSettle();
     await tapText(t, 'Wszystkie');

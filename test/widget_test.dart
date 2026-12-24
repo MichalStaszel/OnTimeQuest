@@ -17,9 +17,10 @@ void main() {
     );
     await tapText(t, 'Wybieram Tiko');
 
-    expect(find.text('Dzień dobry, Michał'), findsOneWidget);
-    expect(find.text('Dentysta · bądź o 12:00'), findsOneWidget);
-    await tapText(t, 'Zacznij teraz · +20 za wcześniejszy start');
+    expect(find.textContaining('Dzień dobry, Michał'), findsOneWidget);
+    expect(find.text('Dentysta'), findsOneWidget);
+    expect(find.text('żeby być na miejscu o 12:00'), findsOneWidget);
+    await tapText(t, 'Zacznij teraz');
     expect(find.text('Etap 1 z 5'), findsOneWidget);
     expect(find.text('Śniadanie'), findsOneWidget);
 

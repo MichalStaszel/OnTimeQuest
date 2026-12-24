@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/sprites.dart';
+import '../art/block_icon.dart';
 import '../logic/format.dart';
 import '../models/block.dart';
 import '../state/app_state.dart';
@@ -36,7 +36,7 @@ class BlocksScreen extends StatelessWidget {
       body: SafeArea(
         top: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          padding: const EdgeInsets.fromLTRB(Gap.screen, 0, Gap.screen, Gap.xl),
           children: [
             const SectionLabel('Bloki'),
             for (final b in app.blocks) ...[
@@ -60,14 +60,12 @@ class BlocksScreen extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: Text(s.name, style: ts(size: 15, weight: 600)),
-                        ),
+                        Expanded(child: Text(s.name, style: AppText.strong())),
                         Text(
                           durationLabel(
                             app.blocksOf(s).fold(0, (a, b) => a + b.minutes),
                           ),
-                          style: numStyle(22, color: Palette.gold),
+                          style: AppText.numberM(Palette.accent),
                         ),
                       ],
                     ),
@@ -77,7 +75,7 @@ class BlocksScreen extends StatelessWidget {
                           .blocksOf(s)
                           .map((b) => '${b.name} ${b.minutes}')
                           .join(' · '),
-                      style: ts(size: 12.5, color: Palette.muted),
+                      style: AppText.label(),
                     ),
                   ],
                 ),
@@ -106,15 +104,14 @@ class BlockTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       onTap: onTap,
-      radius: 12,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
-          SpriteBox(Sprites.forIcon(block.icon), size: 28),
+          BlockIcon(block.icon),
           const SizedBox(width: 12),
-          Expanded(child: Text(block.name, style: ts(size: 14.5, weight: 600))),
-          Text('${block.minutes}', style: numStyle(24)),
-          Text(' min', style: ts(size: 12, color: Palette.muted)),
+          Expanded(child: Text(block.name, style: AppText.strong())),
+          Text('${block.minutes}', style: AppText.numberM()),
+          Text(' min', style: AppText.label()),
         ],
       ),
     );
@@ -188,7 +185,7 @@ class _BlockEditorState extends State<_BlockEditor> {
                 Expanded(
                   child: Text(
                     isNew ? 'Nowy blok' : 'Edytuj blok',
-                    style: ts(size: 18, weight: 600),
+                    style: AppText.heading(),
                   ),
                 ),
                 TextButton(onPressed: _save, child: const Text('Zapisz')),
@@ -199,7 +196,7 @@ class _BlockEditorState extends State<_BlockEditor> {
               controller: _name,
               autofocus: isNew,
               textCapitalization: TextCapitalization.sentences,
-              style: ts(size: 16, weight: 500),
+              style: AppText.strong(),
               decoration: const InputDecoration(labelText: 'Nazwa'),
             ),
             const SizedBox(height: 12),
@@ -210,23 +207,19 @@ class _BlockEditorState extends State<_BlockEditor> {
               mainAxisSpacing: 6,
               crossAxisSpacing: 6,
               children: [
-                for (final id in Sprites.blockIcons.keys)
+                for (final id in blockIcons.keys)
                   Material(
-                    color: _icon == id
-                        ? Palette.gold.withValues(alpha: 0.16)
-                        : Palette.card2,
+                    color: _icon == id ? Palette.soft : Palette.card,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                       side: _icon == id
-                          ? const BorderSide(color: Palette.gold, width: 1.5)
+                          ? const BorderSide(color: Palette.accent, width: 1.5)
                           : BorderSide.none,
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => setState(() => _icon = id),
-                      child: Center(
-                        child: SpriteBox(Sprites.forIcon(id), size: 32),
-                      ),
+                      child: Center(child: BlockIcon(id)),
                     ),
                   ),
               ],
@@ -239,26 +232,24 @@ class _BlockEditorState extends State<_BlockEditor> {
             if (suggestion != null) ...[
               const SizedBox(height: 10),
               AppCard(
-                color: Palette.gold.withValues(alpha: 0.1),
+                color: Palette.soft,
                 borderColor: null,
-                radius: 12,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 8,
                 ),
                 child: Row(
                   children: [
-                    const SpriteBox(Sprites.tiko, size: 22),
+                    const Icon(Icons.history, color: Palette.accent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Z ${app.sampleCount(widget.block!.id)} ostatnich razy wychodzi średnio $suggestion min.',
-                        style: ts(size: 12.5),
+                        style: AppText.label(Palette.text),
                       ),
                     ),
-                    Pill(
-                      text: 'Ustaw $suggestion',
-                      color: Palette.gold,
+                    ChoicePill(
+                      'Ustaw $suggestion',
                       onTap: () {
                         app.applySuggestion(widget.block!.id, suggestion);
                         setState(() => _minutes = suggestion);
@@ -275,18 +266,21 @@ class _BlockEditorState extends State<_BlockEditor> {
               onChanged: (v) => setState(() => _warn = v),
               title: Text(
                 'Dźwięk na 2 min przed końcem',
-                style: ts(size: 13.5),
+                style: AppText.label(Palette.text),
               ),
               subtitle: Text(
                 'dźwięki dojdą w kolejnej wersji',
-                style: ts(size: 11.5, color: Palette.faint),
+                style: AppText.caption(),
               ),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _plusFive,
               onChanged: (v) => setState(() => _plusFive = v),
-              title: Text('Pozwól na +5 min', style: ts(size: 13.5)),
+              title: Text(
+                'Pozwól na +5 min',
+                style: AppText.label(Palette.text),
+              ),
             ),
             if (!isNew)
               TextButton(
@@ -300,10 +294,7 @@ class _BlockEditorState extends State<_BlockEditor> {
                   app.deleteBlock(widget.block!.id);
                   if (context.mounted) Navigator.pop(context);
                 },
-                child: Text(
-                  'Usuń blok',
-                  style: ts(size: 14, color: Palette.rose),
-                ),
+                child: Text('Usuń blok', style: AppText.body(Palette.late)),
               ),
           ],
         ),

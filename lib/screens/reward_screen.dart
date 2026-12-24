@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/sprites.dart';
+import '../art/block_icon.dart';
+import '../art/companion_art.dart';
 import '../logic/format.dart';
 import '../models/companion.dart';
 import '../state/app_state.dart';
@@ -46,12 +47,12 @@ class _RewardScreenState extends State<RewardScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          padding: const EdgeInsets.all(Gap.screen),
           children: [
             Text(
               '${s.title} · ${hhmm(s.arriveAt)}',
               textAlign: TextAlign.center,
-              style: ts(size: 13, color: Palette.muted),
+              style: AppText.label(),
             ),
             const SizedBox(height: 2),
             Text(
@@ -61,20 +62,20 @@ class _RewardScreenState extends State<RewardScreen> {
                         ? 'Spóźnienie $lateBy min. Bywa.'
                         : 'Spóźnienie. Dzięki, że mówisz.'),
               textAlign: TextAlign.center,
-              style: ts(size: 22, weight: 600),
+              style: AppText.heading(),
             ),
             const SizedBox(height: 12),
             if (fresh.isNotEmpty && !minimal) ...[
               AppCard(
-                borderColor: Palette.gold,
+                borderColor: Palette.accent,
                 child: Row(
                   children: [
-                    const SpriteBox(Sprites.flag, size: 26),
+                    const Icon(Icons.auto_awesome, color: Palette.accent),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Nowość: ${fresh.join(', ')}! Zobacz, jak teraz wygląda ${sp.name}.',
-                        style: ts(size: 14, weight: 600, color: Palette.gold),
+                        style: AppText.strong(Palette.accent),
                       ),
                     ),
                   ],
@@ -86,10 +87,17 @@ class _RewardScreenState extends State<RewardScreen> {
               CompanionRoom(
                 look: app.lookFor(count),
                 feast: onTime,
-                bubble: onTime
-                    ? null
-                    : 'Nic się nie stało. Jutro spróbujemy razem.',
+                mood: onTime ? CompanionMood.happy : CompanionMood.calm,
               ),
+              if (!onTime)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.m),
+                  child: Text(
+                    'Nic się nie stało. Jutro spróbujemy razem.',
+                    textAlign: TextAlign.center,
+                    style: AppText.strong(),
+                  ),
+                ),
               const SizedBox(height: 12),
               AppCard(
                 child: Column(
@@ -100,20 +108,17 @@ class _RewardScreenState extends State<RewardScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Zdobyte punkty',
-                                style: ts(size: 15, weight: 600),
-                              ),
+                              Text('Zdobyte punkty', style: AppText.strong()),
                               Text(
                                 'wydaj je w zakładce ${sp.name}',
-                                style: ts(size: 12, color: Palette.muted),
+                                style: AppText.label(),
                               ),
                             ],
                           ),
                         ),
                         Text(
                           '+${reward.total}',
-                          style: numStyle(46, color: Palette.gold),
+                          style: AppText.numberL(Palette.accent),
                         ),
                       ],
                     ),
@@ -124,12 +129,9 @@ class _RewardScreenState extends State<RewardScreen> {
                         child: Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                l.label,
-                                style: ts(size: 13, color: Palette.muted),
-                              ),
+                              child: Text(l.label, style: AppText.label()),
                             ),
-                            Text('+${l.points}', style: numStyle(20)),
+                            Text('+${l.points}', style: AppText.numberM()),
                           ],
                         ),
                       ),
@@ -141,14 +143,14 @@ class _RewardScreenState extends State<RewardScreen> {
                 Row(
                   children: [
                     for (var i = 0; i < reward.apples.clamp(0, 6); i++)
-                      const SpriteBox(Sprites.apple, size: 20),
+                      const ItemIcon('apple', size: 20),
                     for (var i = 0; i < reward.cookies; i++)
-                      const SpriteBox(Sprites.cookie, size: 20),
+                      const ItemIcon('cookie', size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _foodLine(sp.name, reward.apples, reward.cookies),
-                        style: ts(size: 12.5, color: Palette.muted),
+                        style: AppText.label(),
                       ),
                     ),
                   ],
@@ -161,25 +163,22 @@ class _RewardScreenState extends State<RewardScreen> {
                     Expanded(
                       child: Text(
                         'Następna nagroda: ${next.name}',
-                        style: ts(size: 12, color: Palette.muted),
+                        style: AppText.label(),
                       ),
                     ),
                     Text(
                       '$count / ${next.needed} na czas',
-                      style: ts(size: 12, color: Palette.muted),
+                      style: AppText.label(),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: ((count - prevMark) / (next.needed - prevMark))
-                        .clamp(0.0, 1.0),
-                    minHeight: 6,
-                    color: Palette.lilac,
-                    backgroundColor: Palette.tabs,
+                ProgressBar(
+                  ((count - prevMark) / (next.needed - prevMark)).clamp(
+                    0.0,
+                    1.0,
                   ),
+                  color: Palette.lilac,
                 ),
               ],
             ],
@@ -187,14 +186,17 @@ class _RewardScreenState extends State<RewardScreen> {
               AppCard(
                 child: Row(
                   children: [
-                    const SpriteBox(Sprites.flame, size: 22),
+                    const Icon(
+                      Icons.check_circle_outline,
+                      color: Palette.accent,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         onTime
                             ? 'Na czas już $count raz${count == 1 ? '' : 'y'}. Tak trzymaj.'
                             : 'Zapisane. Następnym razem plan uwzględni, ile to naprawdę trwa.',
-                        style: ts(size: 14),
+                        style: AppText.body(),
                       ),
                     ),
                   ],
@@ -207,7 +209,6 @@ class _RewardScreenState extends State<RewardScreen> {
                   child: AppButton(
                     onTime ? 'Spóźniłem się' : 'Byłem na czas',
                     tone: ButtonTone.outline,
-                    size: 14,
                     onPressed: () => setState(() => _onTime = !onTime),
                   ),
                 ),
@@ -215,7 +216,6 @@ class _RewardScreenState extends State<RewardScreen> {
                 Expanded(
                   child: AppButton(
                     minimal ? 'Gotowe' : 'Nakarm ${sp.accusative}',
-                    size: 14,
                     onPressed: () {
                       setState(() => _saved = true);
                       app.reportArrival(onTime: onTime);

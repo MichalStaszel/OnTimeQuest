@@ -6,7 +6,7 @@ import '../models/block.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/dialogs.dart';
-import '../art/sprites.dart';
+import '../art/block_icon.dart';
 import '../widgets/ui.dart';
 
 /// Create or edit a saved set: a name plus an ordered list of blocks.
@@ -49,7 +49,7 @@ class _SetEditScreenState extends State<SetEditScreen> {
           if (widget.set != null)
             IconButton(
               tooltip: 'Usuń zestaw',
-              icon: const Icon(Icons.delete, color: Palette.rose),
+              icon: const Icon(Icons.delete, color: Palette.late),
               onPressed: () async {
                 if (!await confirm(context, 'Usunąć zestaw?', yes: 'Usuń')) {
                   return;
@@ -81,11 +81,7 @@ class _SetEditScreenState extends State<SetEditScreen> {
                   const Expanded(child: SectionLabel('Kolejność bloków')),
                   Text(
                     durationLabel(total),
-                    style: const TextStyle(
-                      fontFamily: Fonts.numbers,
-                      fontSize: 24,
-                      color: Palette.gold,
-                    ),
+                    style: AppText.numberM(Palette.accent),
                   ),
                 ],
               ),
@@ -101,12 +97,9 @@ class _SetEditScreenState extends State<SetEditScreen> {
                   return ListTile(
                     key: _items[i].key,
                     contentPadding: EdgeInsets.zero,
-                    leading: SpriteBox(Sprites.forIcon(b.icon), size: 28),
-                    title: Text(b.name),
-                    subtitle: Text(
-                      '${b.minutes} min',
-                      style: const TextStyle(color: Palette.muted),
-                    ),
+                    leading: BlockIcon(b.icon),
+                    title: Text(b.name, style: AppText.strong()),
+                    subtitle: Text('${b.minutes} min', style: AppText.label()),
                     trailing: IconButton(
                       tooltip: 'Usuń z zestawu',
                       icon: const Icon(Icons.close),
@@ -129,11 +122,8 @@ class _SetEditScreenState extends State<SetEditScreen> {
                           children: [
                             for (final b in app.blocks)
                               ListTile(
-                                leading: SpriteBox(
-                                  Sprites.forIcon(b.icon),
-                                  size: 28,
-                                ),
-                                title: Text(b.name),
+                                leading: BlockIcon(b.icon),
+                                title: Text(b.name, style: AppText.strong()),
                                 trailing: Text('${b.minutes} min'),
                                 onTap: () => Navigator.pop(ctx, b),
                               ),
@@ -152,8 +142,10 @@ class _SetEditScreenState extends State<SetEditScreen> {
                   const Spacer(),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: Palette.gold,
+                      backgroundColor: Palette.accent,
                       foregroundColor: Palette.onAccent,
+                      minimumSize: const Size(112, 56),
+                      textStyle: AppText.strong(),
                     ),
                     child: const Text('Zapisz'),
                     onPressed: () {

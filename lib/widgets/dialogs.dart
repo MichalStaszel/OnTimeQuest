@@ -76,14 +76,14 @@ class MinutesStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget btn(IconData icon, int delta) => Material(
-      color: Palette.card2,
-      borderRadius: BorderRadius.circular(10),
+      color: Palette.soft,
+      borderRadius: BorderRadius.circular(Radii.s),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(Radii.s),
         onTap: () => onChanged((value + delta).clamp(1, 600)),
         onLongPress: () => onChanged((value + delta * 5).clamp(1, 600)),
         child: SizedBox.square(
-          dimension: 44,
+          dimension: minTap,
           child: Icon(icon, color: Palette.text),
         ),
       ),
@@ -92,7 +92,7 @@ class MinutesStepper extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: Palette.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Radii.m),
         border: Border.all(color: Palette.line),
       ),
       child: Row(
@@ -101,11 +101,11 @@ class MinutesStepper extends StatelessWidget {
           Expanded(
             child: Column(
               children: [
-                Text('$value min', style: numStyle(38)),
-                Text(
-                  'czas trwania · przytrzymaj ±5',
-                  style: ts(size: 11, color: Palette.muted),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('$value min', style: AppText.numberL()),
                 ),
+                Text('czas trwania · przytrzymaj ±5', style: AppText.caption()),
               ],
             ),
           ),
@@ -162,7 +162,7 @@ Future<bool> confirm(
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(yes, style: const TextStyle(color: Palette.rose)),
+          child: Text(yes, style: const TextStyle(color: Palette.late)),
         ),
       ],
     ),

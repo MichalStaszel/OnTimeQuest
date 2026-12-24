@@ -69,7 +69,7 @@ AndroidNotificationDetails _details(StartAlarmKind kind) => kind.loud
         fullScreenIntent: true,
         additionalFlags: Int32List.fromList([_flagInsistent]),
         timeoutAfter: ringLength.inMilliseconds,
-        color: Palette.gold,
+        color: Palette.accent,
         styleInformation: const BigTextStyleInformation(''),
         actions: const [
           AndroidNotificationAction(
@@ -92,7 +92,7 @@ AndroidNotificationDetails _quietDetails({
   icon: _icon,
   importance: Importance.defaultImportance,
   visibility: NotificationVisibility.public,
-  color: Palette.gold,
+  color: Palette.accent,
   silent: silent,
   timeoutAfter: timeout.inMilliseconds,
 );

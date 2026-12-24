@@ -17,10 +17,10 @@ Future<void> showSettingsSheet(BuildContext context) => _show(context, true);
 
 Future<void> _show(BuildContext context, bool full) => showModalBottomSheet(
   context: context,
-  backgroundColor: Palette.card,
+  backgroundColor: Palette.page,
   isScrollControlled: true,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.l)),
   ),
   builder: (_) => DraggableScrollableSheet(
     expand: false,
@@ -44,20 +44,18 @@ class SoundSheet extends StatelessWidget {
     return SafeArea(
       child: ListView(
         controller: scroll,
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        padding: const EdgeInsets.all(Gap.screen),
         children: [
           if (full) ...[
-            Text('Ustawienia', style: ts(size: 20, weight: 600)),
+            Text('Ustawienia', style: AppText.heading()),
             const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: app.minimal,
-              activeThumbColor: Palette.bg,
-              activeTrackColor: Palette.teal,
-              title: Text('Tryb minimalny', style: ts(size: 15)),
+              title: Text('Tryb minimalny', style: AppText.body()),
               subtitle: Text(
                 'Same bloki i odliczanie, bez towarzysza, sklepu i punktów.',
-                style: ts(size: 12, color: Palette.muted),
+                style: AppText.label(),
               ),
               onChanged: app.setMinimal,
             ),
@@ -74,23 +72,21 @@ class SoundSheet extends StatelessWidget {
             const SizedBox(height: 14),
             const AlertCheck(),
           ],
-          Text('Dźwięki', style: ts(size: full ? 17 : 20, weight: 600)),
+          Text('Dźwięki', style: AppText.heading()),
           const SizedBox(height: 4),
           Text(
             'Krótkie sygnały i lektor podpowiadają, ile zostało, '
             'żeby nie trzeba było patrzeć na ekran.',
-            style: ts(size: 13, color: Palette.muted),
+            style: AppText.label(),
           ),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: s.beeps,
-            activeThumbColor: Palette.bg,
-            activeTrackColor: Palette.teal,
-            title: Text('Sygnały dźwiękowe', style: ts(size: 15)),
+            title: Text('Sygnały dźwiękowe', style: AppText.body()),
             subtitle: Text(
               'start etapu, 2 min do końca, koniec, Gotowe',
-              style: ts(size: 12, color: Palette.muted),
+              style: AppText.label(),
             ),
             onChanged: (v) => app.setSoundSettings(s.copyWith(beeps: v)),
           ),
@@ -133,13 +129,13 @@ class _Choice extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Material(
-        color: selected ? Palette.card2 : Colors.transparent,
+        color: selected ? Palette.soft : Palette.card,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: selected ? Palette.gold : Palette.line),
+          borderRadius: BorderRadius.circular(Radii.s),
+          side: BorderSide(color: selected ? Palette.accent : Palette.line),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Radii.s),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -149,7 +145,7 @@ class _Choice extends StatelessWidget {
                   selected
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
-                  color: selected ? Palette.gold : Palette.muted,
+                  color: selected ? Palette.accent : Palette.muted,
                   size: 20,
                 ),
                 const SizedBox(width: 10),
@@ -157,8 +153,8 @@ class _Choice extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: ts(size: 15, weight: 600)),
-                      Text(text, style: ts(size: 12, color: Palette.muted)),
+                      Text(title, style: AppText.strong()),
+                      Text(text, style: AppText.label()),
                     ],
                   ),
                 ),

@@ -37,16 +37,18 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
   on-time arrivals (scarf or racing stripes, sparkles, gold ears or rims,
   glow or neon). The reward screen announces what is new and shows the
   next reward. The hat shows from the first stage. The companion is drawn
-  at 2x so all this is visible.
+  large so all this is visible.
 - **Minimal mode:** no companion tab, room, points or apples; plain
   countdown and a short summary after arrival. Points still count in the
   background, so switching back loses nothing.
-- **Dziś (Today):** Tiko's room, meters (fed, mood, to evolution), the next
-  mission with its start time and "start now" (+20 if early), and later today.
+- **Dziś (Today):** one big card with the next mission and the time to start
+  it, "start now" (+20 if early), then later today, and a small Tiko with the
+  streak, points and meters.
 - **Plan:** missions grouped by day. **New mission:** goal, arrival time,
-  today/tomorrow/date, "use a set", blocks planned backwards (drag, swipe to
-  delete, tap for minutes), a "zwykle 32" hint from history, the start and
-  the reminder 10 min before it.
+  today/tomorrow/date, "use a set", a time line from the start to the goal (drag,
+  swipe to delete, tap for minutes; longer blocks are taller), the most
+  frequent blocks to add with one tap, and a "zwykle 32 min" hint from
+  history.
 - **Repeating missions:** once, on workdays or on chosen weekdays.
   "Pomiń dziś" skips one day with one tap (with undo). Editing or deleting
   asks "tylko ta" or "wszystkie".
@@ -54,9 +56,11 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
   locked, the phone asleep or the app closed. See "Start alarm" below.
 - **Blocks & sets:** a library with a bottom sheet for icon, minutes, the
   history hint ("Ustaw 32", +15), and toggles (sound, allow +5).
-- **Countdown:** a full-screen pixel street for the time of day
-  (dawn/day/dusk/night), a big clock, end time and when to leave, and a
-  small reward per stage (an apple). Gotowe / +5 min. Survives app restarts.
+- **Countdown:** the stage, a ring with the time left ("11 min 20 s", never
+  like a time of day) and one line: "Zdążysz" or "Spóźnisz się o 4 min". The
+  whole screen is green when calm, yellow when the stage is ending or the
+  plan is behind, coral when it is over. Gotowe / +5 min. Survives app
+  restarts.
 - **Sound:** chiptune jingles (block start, 2 min left, 3-2-1, time up,
   Gotowe, finish) synthesised in code, plus a Polish narrator: "Pan Zegarek"
   (male) or "Pani Minutka" (female), or none. Speaker icon on Dziś and on the
@@ -81,8 +85,6 @@ flutter build apk      # debug-signed APK in build/app/outputs/flutter-apk/
 - In-app sounds and the narrator only play while the countdown screen is
   open; in the background you get the notification reminders instead.
 - Location-based arrival (it is a button for now).
-- Real art: everything is placeholder pixel art drawn in code (`lib/art/`).
-  This will be swapped for an AI-generated set later.
 - Rudi the fox, more scenes and items.
 - Public holidays: workdays mean Monday to Friday, skip the day by hand.
 
@@ -170,13 +172,22 @@ Lines with `{name}` or `{min}` stay on TTS.
 Tone rules for new lines: funny and warm, never shaming. Late means
 "we can still make it".
 
+## Design rules
+
+The app is used half asleep and in a hurry, so each screen has one main
+thing. Colours, spacing and text styles live in `lib/theme`, never in a
+screen. Text contrast is at least 4.5:1, buttons are at least 48 dp, and every
+screen works at 360 x 640 dp with 160% system font. `test/theme_test.dart` and
+`test/design_test.dart` check this. Animations stop when the system reduces
+motion. Before and after pictures: [docs/design-refresh](docs/design-refresh).
+
 ## Code map
 
 ```
 lib/
   main.dart, app.dart     entry, provider wiring, theme
-  theme/                  design palette, Lexend/VT323, ts() text helper
-  art/                    sprites, pixel canvas (dither, glow, clouds), scenes
+  theme/                  colours, spacing, text styles, time states (TimeTone)
+  art/                    companions, room and block icons, drawn in code
   models/                 Block/BlockSet, Mission/PlanStep, RunSession,
                           CompanionState + stages + shop, history
   logic/                  planner (backwards, learning, streak), start alarms,
@@ -189,5 +200,5 @@ lib/
   screens/                onboarding, today, start alarm, missions, mission editor, blocks,
                           set editor, countdown, reward, companion, progress
 test/                     planner + rewards, app state, full-flow widget tests
-assets/fonts/             Lexend, VT323 (SIL OFL)
+assets/fonts/             Manrope (SIL OFL)
 ```

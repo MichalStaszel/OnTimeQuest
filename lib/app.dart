@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
@@ -12,6 +13,11 @@ class OnTimeQuestApp extends StatelessWidget {
       title: 'OnTime Quest',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      // Dark status bar icons, also on screens without an app bar.
+      builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: child!,
+      ),
       home: const HomeShell(),
     );
   }

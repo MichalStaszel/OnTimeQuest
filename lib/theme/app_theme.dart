@@ -1,28 +1,33 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 import 'palette.dart';
 
 ThemeData buildAppTheme() {
-  const scheme = ColorScheme.dark(
-    primary: Palette.gold,
+  const scheme = ColorScheme.light(
+    primary: Palette.accent,
     onPrimary: Palette.onAccent,
-    secondary: Palette.teal,
+    secondary: Palette.accent,
     onSecondary: Palette.onAccent,
-    error: Palette.rose,
-    surface: Palette.app,
+    error: Palette.late,
+    surface: Palette.card,
     onSurface: Palette.text,
-    surfaceContainerHighest: Palette.card2,
-    outline: Palette.line,
+    surfaceContainerHighest: Palette.soft,
+    outline: Palette.outline,
+    surfaceContainerHigh: Palette.card,
+    surfaceContainerLow: Palette.card,
+    primaryContainer: Palette.soft,
+    onPrimaryContainer: Palette.text,
   );
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    fontFamily: Fonts.text,
-    scaffoldBackgroundColor: Palette.app,
+    fontFamily: AppText.family,
+    scaffoldBackgroundColor: Palette.page,
     splashFactory: InkSparkle.splashFactory,
   );
   final rounded = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(Radii.l),
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(
@@ -30,80 +35,83 @@ ThemeData buildAppTheme() {
       displayColor: Palette.text,
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: Palette.app,
+      backgroundColor: Palette.page,
       foregroundColor: Palette.text,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: ts(size: 18, weight: 600),
+      titleTextStyle: AppText.heading(),
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Palette.tabs,
-      indicatorColor: Palette.gold.withValues(alpha: 0.14),
-      height: 66,
+      backgroundColor: Palette.bar,
+      indicatorColor: Palette.soft,
+      height: 72,
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => ts(
-          size: 11.5,
-          weight: 500,
-          color: s.contains(WidgetState.selected)
-              ? Palette.gold
-              : Palette.faint,
+        (s) => AppText.caption(
+          s.contains(WidgetState.selected) ? Palette.accent : Palette.muted,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
           color: s.contains(WidgetState.selected)
-              ? Palette.gold
-              : Palette.faint,
+              ? Palette.accent
+              : Palette.muted,
         ),
       ),
     ),
     dialogTheme: DialogThemeData(backgroundColor: Palette.card, shape: rounded),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Color(0xFF121B2D),
+      backgroundColor: Palette.page,
       showDragHandle: true,
-      dragHandleColor: Color(0xFF33415F),
+      dragHandleColor: Palette.outline,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.l)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Palette.card,
-      labelStyle: ts(size: 13, color: Palette.muted),
-      hintStyle: ts(size: 14, color: Palette.faint),
+      labelStyle: AppText.label(),
+      hintStyle: AppText.body(Palette.muted),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Radii.s),
         borderSide: const BorderSide(color: Palette.line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(Radii.s),
         borderSide: const BorderSide(color: Palette.line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Palette.gold),
+        borderRadius: BorderRadius.circular(Radii.s),
+        borderSide: const BorderSide(color: Palette.accent, width: 2),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: Palette.gold,
-        textStyle: ts(size: 14, weight: 500),
+        foregroundColor: Palette.accent,
+        minimumSize: const Size(minTap, minTap),
+        textStyle: AppText.strong(Palette.accent),
       ),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) =>
-            s.contains(WidgetState.selected) ? Palette.onAccent : Palette.muted,
+        (s) => s.contains(WidgetState.selected)
+            ? Palette.onAccent
+            : Palette.outline,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? Palette.teal : Palette.card2,
+        (s) =>
+            s.contains(WidgetState.selected) ? Palette.accent : Palette.track,
       ),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: Palette.card2,
-      contentTextStyle: ts(size: 14),
+      backgroundColor: Palette.text,
+      actionTextColor: Palette.soft,
+      contentTextStyle: AppText.label(Palette.onAccent),
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.s),
+      ),
     ),
     timePickerTheme: TimePickerThemeData(
       backgroundColor: Palette.card,
