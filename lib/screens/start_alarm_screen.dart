@@ -141,7 +141,7 @@ class _StartAlarmScreenState extends State<StartAlarmScreen> {
                                 ),
                                 Text(
                                   snoozed == null
-                                      ? 'Start teraz: ${arrivalSentence(m, now)}'
+                                      ? 'Jeśli zaczniesz teraz: ${lowerFirst(arrivalSentence(m, now))}'
                                       : arrivalSentence(m, snoozed),
                                   textAlign: TextAlign.center,
                                   style: AppText.label(TimeTone.calm.soft),

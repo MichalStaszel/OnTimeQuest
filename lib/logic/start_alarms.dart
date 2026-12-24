@@ -94,7 +94,8 @@ int snoozeNoticeId(String missionId) =>
 /// Arrival if the mission starts at [start], and how late that is.
 ({DateTime arrival, int late}) arrivalWhenStarting(Mission m, DateTime start) {
   final arrival = start.add(Duration(minutes: m.totalMinutes));
-  final late = (arrival.difference(m.arriveAt).inSeconds / 60).ceil();
+  // Whole minutes, like the clock shows them: a few seconds are not "late".
+  final late = arrival.difference(m.arriveAt).inMinutes;
   return (arrival: arrival, late: late < 0 ? 0 : late);
 }
 
@@ -159,7 +160,7 @@ List<StartAlarm> planStartAlarms(
         [
           if (_busyAt(session, at)) 'Najpierw dokończ: ${session!.title}.',
           '${m.title} o ${hhmm(m.arriveAt)}.',
-          'Za 5 min: ${_lowerFirst(arrivalSentence(m, at.add(snoozeFor)))}',
+          'Za 5 min: ${lowerFirst(arrivalSentence(m, at.add(snoozeFor)))}',
         ].join(' '),
       );
     }
@@ -174,7 +175,7 @@ bool _busyAt(RunSession? s, DateTime at) =>
     !s.finished &&
     at.isBefore(s.arriveAt.add(const Duration(hours: 1)));
 
-String _lowerFirst(String s) => s[0].toLowerCase() + s.substring(1);
+String lowerFirst(String s) => s[0].toLowerCase() + s.substring(1);
 
 /// Ids of notifications that may stay on screen at [now]. Anything else in
 /// the start alarm range belongs to a mission that was started, snoozed,

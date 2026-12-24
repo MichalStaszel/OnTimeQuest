@@ -79,6 +79,11 @@ void main() {
         arrivalSentence(mission(), at(10, 50)),
         'Będziesz ok. 11:50, na czas.',
       );
+      // A few seconds of reaction time are not a late start.
+      expect(
+        arrivalSentence(mission(), DateTime(2026, 11, 25, 11, 0, 40)),
+        'Będziesz ok. 12:00, na czas.',
+      );
     });
 
     test('started early: its alarms are gone, the next mission keeps its', () {
