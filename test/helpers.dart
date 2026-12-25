@@ -19,12 +19,13 @@ Future<AppState> bootApp(
   WidgetTester t,
   TestClock clock, {
   bool onboarded = true,
+  Map<String, Object> stored = const {},
 }) async {
   t.view.physicalSize = const Size(1080, 2400);
   t.view.devicePixelRatio = 2.75;
   addTearDown(t.view.reset);
   HomeShell.tab.value = 0;
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(stored);
   final app = AppState(await LocalStore.open(), clock: clock.call);
   if (onboarded) app.completeOnboarding(name: 'Michał', companionId: 'tiko');
   await t.pumpWidget(

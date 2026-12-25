@@ -13,7 +13,7 @@ class Block {
   final String name;
   final int minutes;
 
-  /// Sprite id, see `Sprites.blockIcons`.
+  /// Icon id, see `blockIcons` in lib/art/block_icon.dart.
   final String icon;
 
   /// Sound 2 minutes before the end (stored; the sound itself is a follow-up).

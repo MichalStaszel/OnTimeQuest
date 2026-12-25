@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/sprites.dart';
+import '../art/block_icon.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/ui.dart';
@@ -21,7 +21,7 @@ class ProgressScreen extends StatelessWidget {
     final weeks = app.weeklyLateMinutes();
     final now = app.now();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(Gap.screen, Gap.m, Gap.screen, Gap.xl),
       children: [
         const ScreenTitle('Postęp'),
         const SizedBox(height: 12),
@@ -30,7 +30,7 @@ class ProgressScreen extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
               'Tu zobaczysz, jak zmienia się twoja punktualność. Wystarczy pierwsza misja.',
-              style: ts(size: 13.5, color: Palette.muted),
+              style: AppText.label(),
             ),
           ),
         Row(
@@ -39,7 +39,7 @@ class ProgressScreen extends StatelessWidget {
               child: _Kpi(
                 label: 'Na czas, 30 dni',
                 value: rate == null ? '–' : '${(rate * 100).round()}%',
-                color: Palette.teal,
+                color: Palette.accent,
                 note: rate0 == null
                     ? 'brak danych'
                     : 'na starcie ${(rate0 * 100).round()}%',
@@ -50,7 +50,7 @@ class ProgressScreen extends StatelessWidget {
               child: _Kpi(
                 label: 'Średnie spóźnienie',
                 value: late == null ? '–' : '${late.round()} min',
-                color: Palette.gold,
+                color: Palette.accent,
                 note: late0 == null
                     ? 'brak danych'
                     : 'na starcie ${late0.round()} min',
@@ -63,21 +63,23 @@ class ProgressScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Spóźnienie, minuty na tydzień',
-                style: ts(size: 14, weight: 600),
-              ),
+              Text('Spóźnienie, minuty na tydzień', style: AppText.strong()),
               const SizedBox(height: 22),
-              SizedBox(height: 80, child: _Bars(values: weeks)),
+              SizedBox(
+                height: 60 + MediaQuery.textScalerOf(context).scale(24),
+                child: _Bars(values: weeks),
+              ),
               const SizedBox(height: 4),
               Row(
                 children: [
                   for (var i = 0; i < weeks.length; i++)
                     Expanded(
-                      child: Text(
-                        't${_isoWeek(DateTime(now.year, now.month, now.day - 7 * (weeks.length - 1 - i)))}',
-                        textAlign: TextAlign.center,
-                        style: ts(size: 9.5, color: Palette.faint),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          't${_isoWeek(DateTime(now.year, now.month, now.day - 7 * (weeks.length - 1 - i)))}',
+                          style: AppText.caption(),
+                        ),
                       ),
                     ),
                 ],
@@ -93,14 +95,11 @@ class ProgressScreen extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'Ostatnie 2 tygodnie',
-                      style: ts(size: 14, weight: 600),
-                    ),
+                    child: Text('Ostatnie 2 tygodnie', style: AppText.strong()),
                   ),
                   Text(
                     'seria ${app.streak} · rekord ${app.bestStreak}',
-                    style: ts(size: 12, color: Palette.muted),
+                    style: AppText.label(),
                   ),
                 ],
               ),
@@ -115,11 +114,11 @@ class ProgressScreen extends StatelessWidget {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: switch (d) {
-                              null => Palette.card2,
-                              true => Palette.teal,
-                              false => Palette.rose.withValues(alpha: 0.55),
+                              null => Palette.track,
+                              true => Palette.accent,
+                              false => Palette.lateSoft,
                             },
-                            borderRadius: BorderRadius.circular(3),
+                            borderRadius: BorderRadius.circular(6),
                           ),
                         ),
                       ),
@@ -134,19 +133,13 @@ class ProgressScreen extends StatelessWidget {
           const SectionLabel('Bloki, które się nauczyły'),
           for (final l in app.learned) ...[
             AppCard(
-              radius: 12,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  SpriteBox(Sprites.forIcon(l.icon), size: 26),
+                  BlockIcon(l.icon),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(l.name, style: ts(size: 14, weight: 600)),
-                  ),
-                  Text(
-                    '${l.from} min',
-                    style: ts(size: 13, color: Palette.muted),
-                  ),
+                  Expanded(child: Text(l.name, style: AppText.strong())),
+                  Text('${l.from} min', style: AppText.label()),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 4),
                     child: Icon(
@@ -155,7 +148,7 @@ class ProgressScreen extends StatelessWidget {
                       color: Palette.muted,
                     ),
                   ),
-                  Text('${l.to} min', style: ts(size: 13, weight: 600)),
+                  Text('${l.to} min', style: AppText.label(Palette.text)),
                 ],
               ),
             ),
@@ -192,16 +185,16 @@ class _Kpi extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: ts(size: 12, color: Palette.muted)),
-          Text(value, style: numStyle(40, color: color)),
-          Text(note, style: ts(size: 11.5, color: Palette.muted)),
+          Text(label, style: AppText.label()),
+          Text(value, style: AppText.numberL(color)),
+          Text(note, style: AppText.caption()),
         ],
       ),
     );
   }
 }
 
-/// Weekly lateness bars: teal when the week was nearly on time.
+/// Weekly lateness bars: green when the week was nearly on time.
 class _Bars extends StatelessWidget {
   const _Bars({required this.values});
 
@@ -219,11 +212,17 @@ class _Bars extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Text('${values[i]}', style: numStyle(15, color: Palette.muted)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${values[i]}',
+                    style: AppText.numberS(Palette.muted),
+                  ),
+                ),
                 Container(
                   height: math.max(2, 60 * values[i] / mx).toDouble(),
                   decoration: BoxDecoration(
-                    color: values[i] <= 5 ? Palette.teal : Palette.rose,
+                    color: values[i] <= 5 ? Palette.accent : Palette.lateSoft,
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(4),
                     ),

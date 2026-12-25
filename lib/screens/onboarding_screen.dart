@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/sprites.dart';
+import '../art/companion_art.dart';
 import '../models/companion.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
@@ -42,57 +42,53 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _nameStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Krok 1 z 2', style: ts(size: 12.5, color: Palette.muted)),
+    return _Step(
+      body: [
+        Text('Krok 1 z 2', style: AppText.label()),
         const SizedBox(height: 6),
-        Text(
-          'Cześć! Jak masz na imię?',
-          style: ts(size: 26, weight: 600, height: 1.2),
-        ),
+        Text('Cześć! Jak masz na imię?', style: AppText.title()),
         const SizedBox(height: 8),
         Text(
           'OnTime Quest liczy plan od godziny, na którą musisz gdzieś być, '
           'a twój towarzysz rośnie za każde dotarcie na czas.',
-          style: ts(size: 14, color: Palette.muted, height: 1.45),
+          style: AppText.body(Palette.muted),
         ),
         const SizedBox(height: 24),
         TextField(
           controller: _name,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          style: ts(size: 17),
+          style: AppText.body(),
           decoration: const InputDecoration(labelText: 'Imię'),
           onSubmitted: (_) => setState(() => _step = 1),
         ),
-        const Spacer(),
-        AppButton('Dalej', onPressed: () => setState(() => _step = 1)),
+      ],
+      actions: [
+        AppButton(
+          'Dalej',
+          big: true,
+          onPressed: () => setState(() => _step = 1),
+        ),
       ],
     );
   }
 
   Widget _companionStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Krok 2 z 2', style: ts(size: 12.5, color: Palette.muted)),
+    return _Step(
+      body: [
+        Text('Krok 2 z 2', style: AppText.label()),
         const SizedBox(height: 6),
-        Text(
-          'Kto będzie pilnował czasu razem z tobą?',
-          style: ts(size: 24, weight: 600, height: 1.2),
-        ),
+        Text('Kto będzie pilnował czasu razem z tobą?', style: AppText.title()),
         const SizedBox(height: 8),
         Text(
           'Rośnie i zmienia się, gdy docierasz na czas. Nigdy nie choruje i nie znika.',
-          style: ts(size: 14, color: Palette.muted, height: 1.45),
+          style: AppText.body(Palette.muted),
         ),
         const SizedBox(height: 18),
         _Pick(
           selected: _pick == 'tiko',
           onTap: () => setState(() => _pick = 'tiko'),
-          sprite: Sprites.tiko,
-          gradient: const [Color(0xFF3A2A52), Color(0xFF1C1530)],
+          picture: const CompanionPicture(CompanionLook()),
           name: 'Tiko',
           text: tikoSpecies.pickText,
         ),
@@ -100,15 +96,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _Pick(
           selected: _pick == 'car',
           onTap: () => setState(() => _pick = 'car'),
-          sprite: Sprites.carWreck,
-          gradient: const [Color(0xFF1C3A4A), Color(0xFF0F1D26)],
+          picture: const CompanionPicture(
+            CompanionLook(species: 'car', stage: 0),
+          ),
           name: 'Garaż',
           text: carSpecies.pickText,
         ),
         const SizedBox(height: 10),
         const _Pick(
-          sprite: Sprites.fox,
-          gradient: [Color(0xFF4A2A1C), Color(0xFF21140F)],
+          picture: Icon(Icons.pets, size: 32, color: Palette.apricot),
           name: 'Rudi',
           text: 'Lisek, którego karmisz i ubierasz.',
           soon: true,
@@ -117,13 +113,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _Pick(
           selected: _pick == 'minimal',
           onTap: () => setState(() => _pick = 'minimal'),
-          sprite: Sprites.flag,
-          gradient: const [Color(0xFF26303F), Color(0xFF151B26)],
+          picture: const Icon(
+            Icons.timer_outlined,
+            size: 32,
+            color: Palette.accent,
+          ),
           name: 'Bez towarzysza',
           text: 'Tryb minimalny: same bloki i odliczanie. Zmienisz w ustawieniach.',
         ),
-        const Spacer(),
+      ],
+      actions: [
         AppButton(
+          big: true,
           switch (_pick) {
             'car' => 'Wybieram Kaszlaka',
             'minimal' => 'Zaczynamy',
@@ -144,10 +145,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
+/// Text and choices scroll; the buttons stay at the bottom.
+class _Step extends StatelessWidget {
+  const _Step({required this.body, required this.actions});
+
+  final List<Widget> body;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: ListView(children: body)),
+      const SizedBox(height: Gap.m),
+      ...actions,
+    ],
+  );
+}
+
 class _Pick extends StatelessWidget {
   const _Pick({
-    required this.sprite,
-    required this.gradient,
+    required this.picture,
     required this.name,
     required this.text,
     this.selected = false,
@@ -157,8 +175,7 @@ class _Pick extends StatelessWidget {
 
   final VoidCallback? onTap;
 
-  final Sprite sprite;
-  final List<Color> gradient;
+  final Widget picture;
   final String name;
   final String text;
   final bool selected;
@@ -166,26 +183,24 @@ class _Pick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: soon ? 0.55 : 1,
+    return Semantics(
+      selected: selected,
       child: AppCard(
         onTap: soon ? null : onTap,
-        borderColor: selected ? Palette.gold : Palette.line,
+        color: soon ? Palette.bar : Palette.card,
+        borderColor: selected ? Palette.accent : null,
         padding: const EdgeInsets.all(10),
         child: Row(
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 64,
+              height: 64,
+              padding: const EdgeInsets.all(Gap.xs),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                gradient: LinearGradient(
-                  colors: gradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: Palette.page,
+                borderRadius: BorderRadius.circular(Radii.s),
               ),
-              child: Center(child: SpriteBox(sprite, size: 52)),
+              child: Center(child: picture),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -194,7 +209,7 @@ class _Pick extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text(name, style: ts(size: 16, weight: 600)),
+                      Flexible(child: Text(name, style: AppText.strong())),
                       if (soon) ...[
                         const SizedBox(width: 8),
                         const Pill(text: 'wkrótce'),
@@ -202,7 +217,7 @@ class _Pick extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text(text, style: ts(size: 12.5, color: Palette.muted)),
+                  Text(text, style: AppText.label()),
                 ],
               ),
             ),
@@ -211,4 +226,17 @@ class _Pick extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A still companion that fills its box.
+class CompanionPicture extends StatelessWidget {
+  const CompanionPicture(this.look, {super.key});
+
+  final CompanionLook look;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.infinite,
+    painter: CompanionPainter(look, mood: CompanionMood.happy),
+  );
 }

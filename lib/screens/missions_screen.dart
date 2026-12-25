@@ -23,16 +23,17 @@ class MissionsScreen extends StatelessWidget {
     final series = app.series;
     String? lastDay;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(Gap.screen, Gap.m, Gap.screen, Gap.xl),
       children: [
         ScreenTitle(
           'Plan',
           trailing: FilledButton.icon(
             onPressed: () => MissionEditScreen.open(context),
             style: FilledButton.styleFrom(
-              backgroundColor: Palette.gold,
+              backgroundColor: Palette.accent,
               foregroundColor: Palette.onAccent,
-              textStyle: ts(size: 14, weight: 600),
+              minimumSize: const Size(minTap, minTap),
+              textStyle: AppText.strong(),
             ),
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Nowa misja'),
@@ -43,7 +44,7 @@ class MissionsScreen extends StatelessWidget {
             padding: const EdgeInsets.only(top: 24),
             child: Text(
               'Brak misji. Dodaj pierwszą: cel, godzina, na którą musisz być, i bloki, które cię tam doprowadzą.',
-              style: ts(size: 14, color: Palette.muted, height: 1.45),
+              style: AppText.body(Palette.muted),
             ),
           ),
         if (series.isNotEmpty) const SectionLabel('Powtarzalne'),
@@ -129,9 +130,9 @@ class _LibraryTile extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          Expanded(child: Text(title, style: ts(size: 15, weight: 600))),
-          Text('$count', style: numStyle(26, color: Palette.muted)),
-          const Icon(Icons.chevron_right, color: Palette.faint),
+          Expanded(child: Text(title, style: AppText.strong())),
+          Text('$count', style: AppText.numberM(Palette.muted)),
+          const Icon(Icons.chevron_right, color: Palette.muted),
         ],
       ),
     );

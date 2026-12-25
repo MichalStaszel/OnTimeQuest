@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../art/block_icon.dart';
+import '../art/companion_art.dart';
+import '../art/companion_view.dart';
 import '../logic/format.dart';
 import '../logic/start_alarms.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
+import '../theme/time_tone.dart';
 import '../widgets/ui.dart';
 
 /// Opens with the start alarm, also over the lock screen: the time, the
@@ -65,92 +69,128 @@ class _StartAlarmScreenState extends State<StartAlarmScreen> {
     }
     final running = app.session;
     final snoozed = app.snoozedUntil(m);
+    final first = m.steps.first;
     return Scaffold(
+      backgroundColor: TimeTone.calm.background,
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) => SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box.maxHeight - 48),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Column(
-                    children: [
-                      const SizedBox(height: 24),
-                      FittedBox(
-                        child: Text(
-                          hhmm(now),
-                          style: numStyle(130, color: Palette.gold),
-                        ),
-                      ),
-                      Text(
-                        snoozed == null
-                            ? 'Zaczynamy: ${m.steps.first.name}'
-                            : 'Drzemka do ${hhmm(snoozed)}',
-                        textAlign: TextAlign.center,
-                        style: ts(size: 26, weight: 600),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${m.title} o ${hhmm(m.arriveAt)}',
-                        textAlign: TextAlign.center,
-                        style: ts(size: 17, color: Palette.muted),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        snoozed == null
-                            ? 'Jeśli zaczniesz teraz: ${lowerFirst(arrivalSentence(m, now))}'
-                            : arrivalSentence(m, snoozed),
-                        textAlign: TextAlign.center,
-                        style: ts(size: 15, color: Palette.muted),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 32),
-                    child: Column(
-                      children: [
-                        if (running != null) ...[
-                          Text(
-                            'Najpierw dokończ: ${running.title}.',
-                            style: ts(size: 14, color: Palette.muted),
+        child: Padding(
+          padding: const EdgeInsets.all(Gap.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          Column(
+                            children: [
+                              if (!app.minimal)
+                                CompanionView(
+                                  look: app.look,
+                                  mood: snoozed == null
+                                      ? CompanionMood.hurry
+                                      : CompanionMood.sleep,
+                                  size: 88,
+                                ),
+                              // The time fills the width of the screen.
+                              SizedBox(
+                                width: double.infinity,
+                                child: MediaQuery.withNoTextScaling(
+                                  child: FittedBox(
+                                    child: Text(
+                                      hhmm(now),
+                                      style: AppText.clock(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 10),
+                          AppCard(
+                            radius: Radii.l,
+                            padding: const EdgeInsets.all(Gap.l),
+                            child: Row(
+                              children: [
+                                BlockIcon(first.icon, size: 52),
+                                const SizedBox(width: Gap.l),
+                                Expanded(
+                                  child: Text(
+                                    snoozed == null
+                                        ? 'Zaczynamy: ${first.name}'
+                                        : 'Drzemka do ${hhmm(snoozed)}',
+                                    style: AppText.heading(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: Gap.m,
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  '${m.title} o ${hhmm(m.arriveAt)}',
+                                  textAlign: TextAlign.center,
+                                  style: AppText.strong(),
+                                ),
+                                Text(
+                                  snoozed == null
+                                      ? 'Jeśli zaczniesz teraz: ${lowerFirst(arrivalSentence(m, now))}'
+                                      : arrivalSentence(m, snoozed),
+                                  textAlign: TextAlign.center,
+                                  style: AppText.label(TimeTone.calm.soft),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
-                        AppButton(
-                          running == null ? 'Zaczynam' : 'Wróć do odliczania',
-                          size: 20,
-                          onPressed: () => app.startFromAlarm(m.id),
-                        ),
-                        const SizedBox(height: 12),
-                        if (snoozed == null) ...[
-                          AppButton(
-                            'Za 5 min',
-                            tone: ButtonTone.outline,
-                            size: 18,
-                            onPressed: () => app.snoozeStart(m),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            arrivalSentence(m, now.add(snoozeFor)),
-                            textAlign: TextAlign.center,
-                            style: ts(size: 14, color: Palette.muted),
-                          ),
-                        ] else
-                          AppButton(
-                            'Dobrze',
-                            tone: ButtonTone.outline,
-                            size: 18,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
+              if (running != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Gap.s),
+                  child: Text(
+                    'Najpierw dokończ: ${running.title}.',
+                    textAlign: TextAlign.center,
+                    style: AppText.label(TimeTone.calm.soft),
+                  ),
+                ),
+              AppButton(
+                running == null ? 'Zaczynam' : 'Wróć do odliczania',
+                big: true,
+                onPressed: () => app.startFromAlarm(m.id),
+              ),
+              const SizedBox(height: Gap.m),
+              if (snoozed == null) ...[
+                AppButton(
+                  'Za 5 min',
+                  tone: ButtonTone.outline,
+                  big: true,
+                  onPressed: () => app.snoozeStart(m),
+                ),
+                const SizedBox(height: Gap.s),
+                Text(
+                  arrivalSentence(m, now.add(snoozeFor)),
+                  textAlign: TextAlign.center,
+                  style: AppText.label(TimeTone.calm.soft),
+                ),
+              ] else
+                AppButton(
+                  'Dobrze',
+                  tone: ButtonTone.outline,
+                  big: true,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+            ],
           ),
         ),
       ),

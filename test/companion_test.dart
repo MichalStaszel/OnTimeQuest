@@ -1,7 +1,9 @@
+import 'dart:convert';
+import 'dart:ui' show PictureRecorder;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ontime_quest/art/companion_art.dart';
-import 'package:ontime_quest/art/sprites.dart';
 import 'package:ontime_quest/models/companion.dart';
 import 'package:ontime_quest/screens/home_shell.dart';
 
@@ -17,30 +19,50 @@ void main() {
     expect(perksFor(7), {'outfit', 'sparkles', 'badge'});
   });
 
-  test('hat shows from the first stage, on the car too', () {
-    for (final sp in ['tiko', 'car']) {
-      for (var st = 0; st < 5; st++) {
-        final bare = composeCompanion(CompanionLook(species: sp, stage: st));
-        final hat = composeCompanion(
-          CompanionLook(species: sp, stage: st, hat: true),
-        );
-        expect(hat.length, greaterThan(bare.length), reason: '$sp $st');
-      }
+  testWidgets('every look, mood and perk is drawn, and looks different', (
+    t,
+  ) async {
+    Future<String> draw(CompanionLook look, [CompanionMood? mood]) async {
+      final rec = PictureRecorder();
+      CompanionPainter(
+        look,
+        mood: mood ?? CompanionMood.calm,
+      ).paint(Canvas(rec), const Size(64, 64));
+      final image = await rec.endRecording().toImage(64, 64);
+      final bytes = await image.toByteData();
+      return base64Encode(bytes!.buffer.asUint8List());
     }
-  });
 
-  test('perks change the sprite', () {
-    const base = CompanionLook(species: 'car', stage: 1);
-    final plain = composeCompanion(base);
-    final rims = composeCompanion(
-      const CompanionLook(species: 'car', stage: 1, perks: {'badge'}),
-    );
-    expect(rims, isNot(plain));
-    final scarf = composeCompanion(
-      const CompanionLook(stage: 2, perks: {'outfit'}),
-    );
-    expect(scarf.join().contains('r'), isTrue);
-    expect(Sprites.tiko.join().contains('R'), isFalse);
+    await t.runAsync(() async {
+      for (final sp in ['tiko', 'car']) {
+        final seen = <String>{};
+        for (var st = 0; st < 5; st++) {
+          final bare = await draw(CompanionLook(species: sp, stage: st));
+          seen.add(bare);
+          expect(
+            await draw(CompanionLook(species: sp, stage: st, hat: true)),
+            isNot(bare),
+            reason: 'hat, $sp $st',
+          );
+          if (st == 0) continue;
+          for (final p in perks) {
+            // The wanderer (stage 3) always wears a scarf.
+            if (sp == 'tiko' && st == 3 && p.id == 'outfit') continue;
+            expect(
+              await draw(CompanionLook(species: sp, stage: st, perks: {p.id})),
+              isNot(bare),
+              reason: '${p.id}, $sp $st',
+            );
+          }
+        }
+        expect(seen.length, 5, reason: sp);
+      }
+      final moods = {
+        for (final m in CompanionMood.values)
+          await draw(const CompanionLook(stage: 2), m),
+      };
+      expect(moods.length, CompanionMood.values.length);
+    });
   });
 
   testWidgets('car and minimal mode from settings', (t) async {
@@ -66,7 +88,7 @@ void main() {
     expect(find.text('Najedzony'), findsNothing);
 
     // Countdown and reward without the game parts.
-    await tapText(t, 'Zacznij teraz · +20 za wcześniejszy start');
+    await tapText(t, 'Zacznij teraz');
     expect(find.textContaining('jabłko'), findsNothing);
     for (var i = 0; i < 5; i++) {
       clock.now = clock.now.add(const Duration(minutes: 10));

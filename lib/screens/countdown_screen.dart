@@ -1,23 +1,23 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../art/scene_view.dart';
-import '../art/scenes.dart';
-import '../art/sprites.dart';
+import '../art/companion_art.dart';
+import '../art/companion_view.dart';
 import '../audio/cues.dart';
-import '../logic/format.dart';
 import '../models/run_session.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
+import '../theme/time_tone.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/sound_sheet.dart';
 import '../widgets/ui.dart';
 import 'reward_screen.dart';
 
-/// Screen 05: full-screen scene for the time of day, big clock, a small
-/// concrete reward per stage, Gotowe and +5 min.
+/// Screen 05: what am I doing, how much time is left, will I make it.
+/// The whole screen changes colour as the stage runs out.
 class CountdownScreen extends StatefulWidget {
   const CountdownScreen({super.key});
 
@@ -33,6 +33,8 @@ class _CountdownScreenState extends State<CountdownScreen> {
   late final Timer _ticker;
   bool _leaving = false;
   CueTracker? _cues;
+  Timer? _cheer;
+  bool get _cheering => _cheer != null;
 
   /// Plays the sounds due since the last frame (each fires once).
   void _playCues(AppState app, RunSession s, DateTime now) {
@@ -59,6 +61,7 @@ class _CountdownScreenState extends State<CountdownScreen> {
   @override
   void dispose() {
     _ticker.cancel();
+    _cheer?.cancel();
     super.dispose();
   }
 
@@ -87,11 +90,13 @@ class _CountdownScreenState extends State<CountdownScreen> {
     if (s == null || s.finished) return const Scaffold();
 
     final remaining = s.remaining(now);
-    final over = remaining.isNegative;
     final behind = s.minutesBehind(now);
-    final leave = s.leaveAt();
+    final time = TimeTone.of(remaining, s.allowedMinutes);
+    // A calm screen must not promise time that the whole plan does not have.
+    final hurry = time == TimeTone.calm && behind > 0;
+    final tone = hurry ? TimeTone.ending : time;
     final next = s.next;
-    final phase = phaseFor(now);
+    final scaler = MediaQuery.textScalerOf(context);
 
     return PopScope(
       canPop: false,
@@ -99,185 +104,152 @@ class _CountdownScreenState extends State<CountdownScreen> {
         if (!didPop) _askAbort(app);
       },
       child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (app.minimal)
-              const ColoredBox(color: Palette.bg)
-            else ...[
-              SceneView(
-                sceneKey: 'street-${phase.name}',
-                draw: () => drawStreet(phase),
-                sceneSize: streetSize,
-                anchor: streetAnchor,
-                look: app.look,
-                fit: BoxFit.cover,
-              ),
-              // Soft darkening at the top and bottom so text stays readable.
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x99080D17),
-                      Color(0x00080D17),
-                      Color(0x00080D17),
-                      Color(0xB3080D17),
-                    ],
-                    stops: [0, 0.35, 0.6, 1],
-                  ),
-                ),
-              ),
-            ],
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+        backgroundColor: tone.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.s),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Przerwij misję',
-                          onPressed: () => _askAbort(app),
-                          icon: const Icon(Icons.close, color: Palette.text),
-                        ),
-                        Pill(
-                          text: 'Etap ${s.index + 1} z ${s.steps.length}',
-                          color: Palette.text,
-                          background: const Color(0x8C080D17),
-                        ),
-                        IconButton(
-                          tooltip: 'Dźwięki',
-                          onPressed: () => showSoundSheet(context),
-                          icon: Icon(
-                            app.soundSettings.silent
-                                ? Icons.volume_off
-                                : Icons.volume_up,
-                            color: Palette.text,
-                          ),
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Pill(
-                              text: behind > 0
-                                  ? '$behind min za planem'
-                                  : 'na czas',
-                              color: behind > 0 ? Palette.rose : Palette.teal,
-                              background: const Color(0x8C080D17),
-                            ),
-                          ),
-                        ),
-                      ],
+                    IconButton(
+                      tooltip: 'Przerwij misję',
+                      onPressed: () => _askAbort(app),
+                      icon: const Icon(Icons.close),
                     ),
-                    const SizedBox(height: 8),
-                    _Glass(
-                      child: MissionBar(session: s, now: now),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      s.current.name,
-                      textAlign: TextAlign.center,
-                      style: ts(size: 22, weight: 600),
-                    ),
-                    Text(
-                      countdownLabel(remaining),
-                      textAlign: TextAlign.center,
-                      style:
-                          numStyle(
-                            110,
-                            color: over ? Palette.rose : Palette.text,
-                          ).copyWith(
-                            shadows: const [
-                              Shadow(color: Color(0xCC080D17), blurRadius: 14),
-                              Shadow(
-                                color: Color(0x99080D17),
-                                offset: Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    _Glass(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          BlockBar(session: s, now: now),
-                          if (leave != null && leave.isAfter(now))
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                'wyjście z domu o ${hhmm(leave)}',
-                                textAlign: TextAlign.center,
-                                style: ts(size: 13, color: Palette.gold),
-                              ),
-                            ),
-                        ],
+                    Expanded(
+                      child: Text(
+                        'Etap ${s.index + 1} z ${s.steps.length}',
+                        textAlign: TextAlign.center,
+                        style: AppText.label(tone.soft),
                       ),
                     ),
-                    const Spacer(),
-                    _Glass(
-                      child: Row(
-                        children: [
-                          if (!app.minimal) ...[
-                            const SpriteBox(Sprites.apple, size: 22),
-                            const SizedBox(width: 10),
-                          ],
-                          Expanded(
-                            child: Text(
-                              app.minimal
-                                  ? (over
-                                        ? 'Czas etapu minął. Na miejsce wciąż możesz zdążyć.'
-                                        : 'Zmieść się w ${s.allowedMinutes} min, zanim pasek się skończy.')
-                                  : over
-                                  ? 'Jabłka za ten etap już nie będzie, ale na miejsce wciąż możesz zdążyć.'
-                                  : 'Zmieść się w ${s.allowedMinutes} min, zanim pasek się skończy, a ${app.species.name} dostanie jabłko.',
-                              style: ts(size: 13),
-                            ),
-                          ),
-                        ],
+                    IconButton(
+                      tooltip: 'Dźwięki',
+                      onPressed: () => showSoundSheet(context),
+                      icon: Icon(
+                        app.soundSettings.silent
+                            ? Icons.volume_off
+                            : Icons.volume_up,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppButton(
-                            'Gotowe',
-                            tone: ButtonTone.teal,
-                            onPressed: app.completeStep,
-                          ),
-                        ),
-                        if (s.current.allowPlusFive) ...[
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: AppButton(
-                              '+5 min',
-                              onPressed: app.addFiveMinutes,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      next == null
-                          ? 'To ostatni etap. Potem meta!'
-                          : 'Dalej: ${next.name}, ${next.minutes} min',
-                      textAlign: TextAlign.center,
-                      style: ts(size: 13, color: const Color(0xCCECF2FB)),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    // The ring takes what the texts leave.
+                    final ring = math
+                        .min(
+                          box.maxWidth - 78,
+                          box.maxHeight - scaler.scale(170) - 40,
+                        )
+                        .clamp(150.0, 320.0);
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: box.maxHeight),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              children: [
+                                Text(
+                                  s.current.name,
+                                  textAlign: TextAlign.center,
+                                  style: AppText.hero(),
+                                ),
+                                Text(
+                                  hurry ? 'Przyspiesz trochę' : tone.line,
+                                  textAlign: TextAlign.center,
+                                  style: AppText.strong(tone.accent),
+                                ),
+                              ],
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: Gap.s,
+                              ),
+                              child: CountdownRing(
+                                tone: tone,
+                                remaining: remaining,
+                                allowedMinutes: s.allowedMinutes,
+                                size: ring,
+                              ),
+                            ),
+                            _Status(
+                              tone: tone,
+                              behind: behind,
+                              look: app.minimal ? null : app.look,
+                              cheering: _cheering,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Gap.xl,
+                  Gap.m,
+                  Gap.xl,
+                  Gap.m,
+                ),
+                child: Row(
+                  children: [
+                    if (s.current.allowPlusFive) ...[
+                      Expanded(
+                        flex: 10,
+                        child: AppButton(
+                          '+5 min',
+                          tone: ButtonTone.outline,
+                          big: true,
+                          color: tone.accent,
+                          onPressed: app.addFiveMinutes,
+                        ),
+                      ),
+                      const SizedBox(width: Gap.m),
+                    ],
+                    Expanded(
+                      flex: 18,
+                      child: AppButton(
+                        'Gotowe',
+                        big: true,
+                        color: tone.accent,
+                        onPressed: () => _done(app),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.l),
+                child: Text(
+                  next == null
+                      ? 'To ostatni etap. Potem meta!'
+                      : 'Dalej: ${next.name}, ${next.minutes} min',
+                  textAlign: TextAlign.center,
+                  style: AppText.label(tone.soft),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  /// Tiko is happy for a moment when a stage is done in time.
+  void _done(AppState app) {
+    final inTime = !app.session!.remaining(app.now()).isNegative;
+    app.completeStep();
+    _cheer?.cancel();
+    _cheer = inTime
+        ? Timer(const Duration(seconds: 3), () => setState(() => _cheer = null))
+        : null;
   }
 
   Future<void> _askAbort(AppState app) async {
@@ -291,124 +263,170 @@ class _CountdownScreenState extends State<CountdownScreen> {
   }
 }
 
-class _Glass extends StatelessWidget {
-  const _Glass({required this.child});
+/// What decides if we make it: one sentence about the arrival.
+class _Status extends StatelessWidget {
+  const _Status({
+    required this.tone,
+    required this.behind,
+    required this.look,
+    required this.cheering,
+  });
 
-  final Widget child;
+  final TimeTone tone;
+  final int behind;
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0x99080D17),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0x1FFFFFFF)),
-      ),
-      child: child,
-    );
-  }
-}
-
-/// Current block: how much of its time is used. Fills up as time passes and
-/// turns rose when the block runs over.
-class BlockBar extends StatelessWidget {
-  const BlockBar({super.key, required this.session, required this.now});
-
-  final RunSession session;
-  final DateTime now;
+  /// Null in minimal mode.
+  final CompanionLook? look;
+  final bool cheering;
 
   @override
   Widget build(BuildContext context) {
-    final total = session.allowedMinutes * 60;
-    final elapsed = now
-        .difference(session.stepStartedAt)
-        .inSeconds
-        .clamp(0, 1 << 30);
-    final over = elapsed > total;
-    final mm = elapsed ~/ 60, ss = elapsed % 60;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: total == 0 ? 1 : (elapsed / total).clamp(0.0, 1.0),
-            minHeight: 12,
-            color: over ? Palette.rose : Palette.teal,
-            backgroundColor: const Color(0x99080D17),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'minęło $mm:${ss.toString().padLeft(2, '0')}',
-                overflow: TextOverflow.ellipsis,
-                style: ts(size: 12.5, color: const Color(0xE6ECF2FB)),
-              ),
-            ),
-            Flexible(
-              child: Text(
-                'ten etap: ${session.allowedMinutes} min${session.extraMinutes > 0 ? ' (z +${session.extraMinutes})' : ''}',
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: ts(size: 12.5, color: const Color(0xE6ECF2FB)),
-              ),
-            ),
+    final late = behind > 0;
+    final mood = cheering
+        ? CompanionMood.happy
+        : late || tone == TimeTone.over
+        ? CompanionMood.worried
+        : tone == TimeTone.ending
+        ? CompanionMood.hurry
+        : CompanionMood.calm;
+    return AppCard(
+      radius: Radii.l,
+      child: Row(
+        children: [
+          if (look != null) ...[
+            CompanionView(look: look!, mood: mood),
+            const SizedBox(width: Gap.m),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Whole mission: one segment per block, width by planned minutes.
-/// Done blocks are full, the current one fills up, the rest are empty.
-class MissionBar extends StatelessWidget {
-  const MissionBar({super.key, required this.session, required this.now});
-
-  final RunSession session;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final steps = session.steps;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            for (var i = 0; i < steps.length; i++) ...[
-              if (i > 0) const SizedBox(width: 3),
-              Expanded(
-                flex: steps[i].minutes.clamp(1, 1000),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: i < session.index
-                        ? 1
-                        : i > session.index
-                        ? 0
-                        : (now.difference(session.stepStartedAt).inSeconds /
-                                  (session.allowedMinutes * 60))
-                              .clamp(0.0, 1.0),
-                    minHeight: 5,
-                    color: Palette.gold,
-                    backgroundColor: const Color(0x99080D17),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  late ? 'Spóźnisz się o\u00A0$behind\u00A0min' : 'Zdążysz',
+                  style: AppText.heading(
+                    late ? TimeTone.over.accent : tone.accent,
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'cała misja · na miejscu ok. ${hhmm(session.projectedArrival(now))}, cel ${hhmm(session.arriveAt)}',
-          style: ts(size: 11.5, color: const Color(0xCCECF2FB)),
-        ),
-      ],
+                Text(
+                  late
+                      ? (tone == TimeTone.over
+                            ? 'Skończ teraz i ruszaj dalej'
+                            : 'Skończ wcześniej, a nadrobisz')
+                      : (behind == 0
+                            ? 'Będziesz na styk'
+                            : 'Będziesz ok. ${-behind} min przed czasem'),
+                  style: AppText.label(Palette.text),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// Time left in the stage: a ring that empties and a big number with its
+/// unit ("11 min 20 s"), so it never looks like a time of day.
+class CountdownRing extends StatelessWidget {
+  const CountdownRing({
+    super.key,
+    required this.tone,
+    required this.remaining,
+    required this.allowedMinutes,
+    required this.size,
+  });
+
+  final TimeTone tone;
+  final Duration remaining;
+  final int allowedMinutes;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final over = remaining.isNegative;
+    final secs = remaining.inSeconds.abs();
+    final m = secs ~/ 60, s = secs % 60;
+    final label = over ? 'po czasie' : 'zostało';
+    final small = MediaQuery.textScalerOf(context).scale(size * 0.055);
+    return Semantics(
+      label: over ? 'Po czasie o $m min $s s' : 'Zostało $m min $s s',
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: size,
+        child: CustomPaint(
+          painter: _RingPainter(
+            tone,
+            over ? 1 : remaining.inSeconds / (allowedMinutes * 60),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(size * 0.14),
+            // Sized by the ring: already far bigger than any system font.
+            child: MediaQuery.withNoTextScaling(
+              child: FittedBox(
+                child: Column(
+                  children: [
+                    Text(
+                      label,
+                      style: AppText.strong(tone.soft).copyWith(
+                        fontSize: small.clamp(size * 0.064, size * 0.1),
+                      ),
+                    ),
+                    Text(
+                      '${m > 0 ? m : s}',
+                      style: AppText.digits(size * 0.48).copyWith(height: 1),
+                    ),
+                    Text.rich(
+                      TextSpan(
+                        text: m > 0 ? 'min' : 's',
+                        children: [
+                          if (m > 0)
+                            TextSpan(
+                              text: ' $s s',
+                              style: TextStyle(color: tone.soft),
+                            ),
+                        ],
+                      ),
+                      style: AppText.digits(size * 0.1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.tone, this.left);
+
+  final TimeTone tone;
+
+  /// 1 = full, 0 = no time left.
+  final double left;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width * 0.057;
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height).deflate(w / 2);
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeCap = StrokeCap.round;
+    canvas.drawOval(rect, Paint()..color = Palette.card);
+    canvas.drawOval(rect, pen..color = tone.track);
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      2 * math.pi * left.clamp(0.0, 1.0),
+      false,
+      pen..color = tone.accent,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.left != left || old.tone != tone;
 }

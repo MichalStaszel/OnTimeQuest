@@ -148,7 +148,7 @@ AndroidNotificationDetails ongoingDetails(MissionNotice n) =>
       chronometerCountDown: true,
       when: n.endsAt.millisecondsSinceEpoch,
       showWhen: true,
-      color: n.over ? Palette.rose : Palette.teal,
+      color: n.over ? Palette.late : Palette.accent,
       category: AndroidNotificationCategory.progress,
       visibility: NotificationVisibility.public,
       styleInformation: BigTextStyleInformation(n.body),
@@ -172,7 +172,7 @@ AndroidNotificationDetails _alertDetails({
   vibrationPattern: _alertChannel.vibrationPattern,
   category: AndroidNotificationCategory.alarm,
   visibility: NotificationVisibility.public,
-  color: Palette.gold,
+  color: Palette.accent,
   timeoutAfter: 10 * 60 * 1000,
   actions: buttons ? _actions(plusFive) : null,
 );

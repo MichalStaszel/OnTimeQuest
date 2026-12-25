@@ -1,18 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../art/sprites.dart';
 import '../theme/palette.dart';
 
-/// Rounded card with a hairline border, the basic container.
+/// White rounded card, the basic container.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: Gap.l,
+      vertical: Gap.m,
+    ),
     this.color = Palette.card,
-    this.borderColor = Palette.line,
+    this.borderColor,
     this.onTap,
-    this.radius = 16,
+    this.radius = Radii.m,
   });
 
   final Widget child;
@@ -23,123 +25,163 @@ class AppCard extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
+  Widget build(BuildContext context) => Material(
+    color: color,
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
       side: borderColor == null
           ? BorderSide.none
-          : BorderSide(color: borderColor!),
-    );
-    return Material(
-      color: color,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
-      ),
-    );
-  }
+          : BorderSide(color: borderColor!, width: 2),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
 }
 
-enum ButtonTone { gold, teal, outline }
+enum ButtonTone { primary, outline }
 
+/// Full-width pill button, at least 56 high; [big] for the one main action.
 class AppButton extends StatelessWidget {
   const AppButton(
     this.label, {
     super.key,
     required this.onPressed,
-    this.tone = ButtonTone.gold,
-    this.size = 15,
+    this.tone = ButtonTone.primary,
+    this.big = false,
+    this.color = Palette.accent,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final ButtonTone tone;
-  final double size;
+  final bool big;
+
+  /// Fill or border; the countdown passes its own.
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final bg = switch (tone) {
-      ButtonTone.gold => Palette.gold,
-      ButtonTone.teal => Palette.teal,
-      ButtonTone.outline => Colors.transparent,
-    };
-    final fg = tone == ButtonTone.outline ? Palette.text : Palette.onAccent;
-    return SizedBox(
-      width: double.infinity,
-      child: TextButton(
-        onPressed: onPressed,
-        style: TextButton.styleFrom(
-          backgroundColor: onPressed == null && tone != ButtonTone.outline
-              ? Palette.card2
-              : bg,
-          foregroundColor: fg,
-          disabledForegroundColor: Palette.faint,
-          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: tone == ButtonTone.outline
-                ? const BorderSide(color: Palette.line)
-                : BorderSide.none,
-          ),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: ts(
-            size: size,
-            weight: 600,
-            color: onPressed == null ? Palette.faint : fg,
-          ),
+    final outline = tone == ButtonTone.outline;
+    final off = onPressed == null;
+    final fg = off
+        ? Palette.muted
+        : (outline ? Palette.text : Palette.onAccent);
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: Size(double.infinity, big ? 64 : 56),
+        backgroundColor: outline
+            ? Colors.transparent
+            : (off ? Palette.track : color),
+        foregroundColor: fg,
+        padding: const EdgeInsets.symmetric(vertical: Gap.s, horizontal: Gap.m),
+        shape: StadiumBorder(
+          side: outline
+              ? BorderSide(color: off ? Palette.line : color, width: 2)
+              : BorderSide.none,
         ),
       ),
+      // The main actions stay on one line at any font size.
+      child: big
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, style: AppText.heading(fg)),
+            )
+          : Text(label, textAlign: TextAlign.center, style: AppText.strong(fg)),
     );
   }
 }
 
-/// Small pill, e.g. points "1 240" or "na czas".
+/// Small label on a tinted ground, e.g. "za 35 min".
 class Pill extends StatelessWidget {
   const Pill({
     super.key,
     required this.text,
-    this.sprite,
-    this.color = Palette.muted,
-    this.background,
-    this.onTap,
+    this.icon,
+    this.color = Palette.accent,
+    this.background = Palette.soft,
   });
 
   final String text;
-  final Sprite? sprite;
+  final IconData? icon;
   final Color color;
-  final Color? background;
-  final VoidCallback? onTap;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 6),
+    decoration: ShapeDecoration(
+      color: background,
+      shape: const StadiumBorder(),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+        ],
+        Flexible(child: Text(text, style: AppText.label(color))),
+      ],
+    ),
+  );
+}
+
+/// One option to tap, 48 dp high. With [icon] it is an action ("+ Prysznic").
+class ChoicePill extends StatelessWidget {
+  const ChoicePill(
+    this.label, {
+    super.key,
+    required this.onTap,
+    this.selected = false,
+    this.icon,
+    this.tight = false,
+  });
+
+  final String label;
+  final bool selected;
+  final IconData? icon;
+  final VoidCallback onTap;
+
+  /// Shrinks to the space there is (seven weekdays in a row).
+  final bool tight;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: background ?? color.withValues(alpha: 0.13),
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (sprite != null) ...[
-                PixelSprite(sprite!, scale: 1.5),
-                const SizedBox(width: 5),
-              ],
-              Flexible(
-                child: Text(
-                  text,
-                  style: ts(size: 12.5, weight: 500, color: color),
-                  overflow: TextOverflow.ellipsis,
+    final fg = selected ? Palette.onAccent : Palette.text;
+    final text = Text(label, style: AppText.label(fg));
+    return Semantics(
+      selected: icon == null ? selected : null,
+      button: true,
+      child: Material(
+        color: selected ? Palette.accent : Palette.card,
+        shape: StadiumBorder(
+          side: BorderSide(color: selected ? Palette.accent : Palette.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: minTap),
+            padding: EdgeInsets.symmetric(horizontal: tight ? 2 : Gap.m),
+            child: Row(
+              mainAxisSize: tight ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: Palette.accent),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: tight
+                      ? FittedBox(fit: BoxFit.scaleDown, child: text)
+                      : text,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -147,7 +189,32 @@ class Pill extends StatelessWidget {
   }
 }
 
-/// Thin rounded progress bar with a label above.
+/// Rounded progress bar.
+class ProgressBar extends StatelessWidget {
+  const ProgressBar(
+    this.value, {
+    super.key,
+    this.color = Palette.accent,
+    this.height = 6,
+  });
+
+  final double value;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(height),
+    child: LinearProgressIndicator(
+      value: value.clamp(0.0, 1.0),
+      minHeight: height,
+      color: color,
+      backgroundColor: Palette.track,
+    ),
+  );
+}
+
+/// Thin progress bar with a label above.
 class Meter extends StatelessWidget {
   const Meter({
     super.key,
@@ -161,27 +228,22 @@ class Meter extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: ts(size: 11.5, color: Palette.muted)),
-        const SizedBox(height: 4),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: value.clamp(0.0, 1.0),
-            minHeight: 6,
-            color: color,
-            backgroundColor: Palette.tabs,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: AppText.caption(),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      const SizedBox(height: Gap.xs),
+      ProgressBar(value, color: color),
+    ],
+  );
 }
 
-/// Small uppercase section header ("PÓŹNIEJ DZIŚ").
+/// Section header.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing});
 
@@ -189,27 +251,20 @@ class SectionLabel extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text.toUpperCase(),
-              style: ts(
-                size: 11.5,
-                weight: 600,
-                color: Palette.faint,
-                letterSpacing: 1.2,
-              ),
-            ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.xl, bottom: Gap.s),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(text, style: AppText.strong(Palette.muted)),
           ),
-          ?trailing,
-        ],
-      ),
-    );
-  }
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Screen title with an optional small line above it.
@@ -221,46 +276,39 @@ class ScreenTitle extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (over != null)
-                Text(over!, style: ts(size: 12.5, color: Palette.muted)),
-              Text(title, style: ts(size: 24, weight: 600, height: 1.2)),
-            ],
-          ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (over != null) Text(over!, style: AppText.label()),
+            Semantics(header: true, child: Text(title, style: AppText.title())),
+          ],
         ),
-        ?trailing,
-      ],
-    );
-  }
+      ),
+      if (trailing != null) ...[const SizedBox(width: Gap.s), trailing!],
+    ],
+  );
 }
 
-/// Speech bubble drawn over a scene.
-class Bubble extends StatelessWidget {
-  const Bubble(this.text, {super.key});
+/// A time that never wraps: shrinks when the font or the time is too big.
+class BigTime extends StatelessWidget {
+  const BigTime(this.text, {super.key, this.style});
 
   final String text;
+  final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 220),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: const Color(0xC7080D17),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0x1FFFFFFF)),
-      ),
-      child: Text(text, style: ts(size: 12.5)),
-    );
-  }
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(text, style: style ?? AppText.clock(), maxLines: 1),
+  );
 }
+
+/// "1 dzień" / "11 dni"
+String daysWord(int n) => n == 1 ? '1 dzień' : '$n dni';
 
 /// Points formatted like "1 240".
 String pts(int n) {

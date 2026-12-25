@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../notifications/session_notifications.dart';
 import '../theme/palette.dart';
+import '../theme/time_tone.dart';
 import 'ui.dart';
 
 /// Settings section: can the app ring when a block ends with the screen
@@ -67,14 +68,13 @@ class _AlertCheckState extends State<AlertCheck> with WidgetsBindingObserver {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   'Ostatni błąd: ${st.lastError}',
-                  style: ts(size: 11, color: Palette.rose),
+                  style: AppText.caption(Palette.late),
                 ),
               ),
             const SizedBox(height: 8),
             if (!st.ok) ...[
               AppButton(
                 'Włącz uprawnienia',
-                tone: ButtonTone.teal,
                 onPressed: () async {
                   await n.requestPermissions();
                   if (mounted) _refresh();
@@ -106,12 +106,14 @@ class _AlertCheckState extends State<AlertCheck> with WidgetsBindingObserver {
         Icon(
           ok ? Icons.check_circle : Icons.error,
           size: 18,
-          color: ok ? Palette.teal : Palette.rose,
+          color: ok ? Palette.accent : Palette.late,
         ),
         const SizedBox(width: 8),
-        Text(
-          ok ? '$label: włączone' : '$label: wyłączone',
-          style: ts(size: 14),
+        Expanded(
+          child: Text(
+            ok ? '$label: włączone' : '$label: wyłączone',
+            style: AppText.body(),
+          ),
         ),
       ],
     ),
@@ -192,21 +194,21 @@ class AlarmBannerCard extends StatelessWidget {
             'Zadzwoni, ale bez dużego ekranu. Możesz to włączyć.',
           );
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(bottom: Gap.m),
       child: AppCard(
-        borderColor: Palette.rose,
+        color: TimeTone.over.track,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const Icon(Icons.alarm_off, color: Palette.rose, size: 22),
+                const Icon(Icons.alarm_off, color: Palette.late, size: 22),
                 const SizedBox(width: 10),
-                Expanded(child: Text(title, style: ts(size: 15, weight: 600))),
+                Expanded(child: Text(title, style: AppText.strong())),
               ],
             ),
             const SizedBox(height: 4),
-            Text(text, style: ts(size: 13, color: Palette.muted)),
+            Text(text, style: AppText.label(Palette.text)),
             const SizedBox(height: 10),
             AppButton('Włącz w ustawieniach', onPressed: onFix),
           ],
